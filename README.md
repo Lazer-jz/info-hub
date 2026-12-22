@@ -125,4 +125,4 @@ info-hub/
 - 未配置 API Key 时仍可抓取资讯，但摘要与对话会提示配置密钥。
 
 ## License
-当前未指定开源协议。若计划公开并接受贡献，建议新增一个 `LICENSE` 文件（例如 MIT）。
+本项目采用 [MIT License](./LICENSE) 开源。
