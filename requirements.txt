@@ -1,0 +1,24 @@
+# Web 框架与异步 HTTP
+fastapi>=0.115,<1.0
+uvicorn[standard]>=0.30,<1.0
+httpx>=0.27,<1.0
+
+# 资讯抓取与正文提取（复用 trafilatura 基准最佳的正文本抽取）
+feedparser>=6.0,<7.0
+trafilatura>=1.9,<3.0
+
+# 信息检索：BM25 相关度排序（对话上下文按问题选材）
+rank_bm25>=0.2,<0.3
+jieba>=0.42,<0.43
+# 快速模糊匹配（打分前本地粗筛，明显无关的文章跳过 DeepSeek）
+rapidfuzz>=3,<4
+
+# 联网搜索（对话补充板块之外的最新网页信息）
+ddgs>=9,<10
+
+# 定时任务
+apscheduler>=3.10,<4.0
+
+# 数据校验与配置
+pydantic>=2.0,<3.0
+python-dotenv>=1.0,<2.0

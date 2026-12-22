@@ -1,0 +1,562 @@
+"""SQLite 数据层。
+
+设计要点：
+  1. WAL 模式：抓取器并发写、前端并发读互不阻塞。
+  2. FTS5 trigram 分词：解决中文子串检索（unicode61 会把连续汉字当成一个 token）。
+  3. 会话隔离：所有会话/消息查询都强制带 board_id，从数据层杜绝板块信息串味。
+  4. 文章去重指纹：simhash 与 normalized_title 建索引。
+"""
+from __future__ import annotations
+
+import json
+import sqlite3
+import threading
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from typing import Any, Iterable
+
+from . import config
+
+_write_lock = threading.RLock()
+
+SCHEMA = """
+PRAGMA journal_mode=WAL;
+PRAGMA synchronous=NORMAL;
+PRAGMA busy_timeout=8000;
+
+CREATE TABLE IF NOT EXISTS articles (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    board_id     TEXT NOT NULL,
+    source_id    TEXT NOT NULL,
+    source_name  TEXT NOT NULL,
+    title        TEXT NOT NULL,
+    url          TEXT NOT NULL,
+    published_at TEXT,
+    content      TEXT,
+    summary      TEXT,
+    importance   REAL DEFAULT 0,
+    tags         TEXT DEFAULT '[]',
+    simhash      TEXT,
+    norm_title   TEXT,
+    created_at   TEXT NOT NULL,
+    UNIQUE(board_id, url)
+);
+CREATE INDEX IF NOT EXISTS idx_articles_board_time ON articles(board_id, published_at DESC);
+CREATE INDEX IF NOT EXISTS idx_articles_board_sim ON articles(board_id, simhash);
+
+CREATE TABLE IF NOT EXISTS digests (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    board_id    TEXT NOT NULL,
+    period      TEXT NOT NULL,
+    content     TEXT NOT NULL,
+    article_cnt INTEGER DEFAULT 0,
+    created_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_digests_board_time ON digests(board_id, created_at DESC);
+
+-- 小白解读：每个板块一条，关联到生成时的简报 id，简报更新后需重新生成
+CREATE TABLE IF NOT EXISTS plain_explain (
+    board_id   TEXT PRIMARY KEY,
+    digest_id  INTEGER,
+    content    TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+-- 知识点：每个板块一条（JSON），关联到生成时的简报 id，简报更新后需重新生成
+CREATE TABLE IF NOT EXISTS knowledge_points (
+    board_id   TEXT PRIMARY KEY,
+    digest_id  INTEGER,
+    content    TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+-- AI 场景排行：AI 结合最新资讯更新后的排行（JSON）；无记录时使用内置快照
+CREATE TABLE IF NOT EXISTS ai_ranking (
+    board_id   TEXT PRIMARY KEY,
+    content    TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+    id         TEXT PRIMARY KEY,
+    board_id   TEXT NOT NULL,
+    title      TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_sessions_board ON sessions(board_id, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS messages (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id TEXT NOT NULL,
+    board_id   TEXT NOT NULL,
+    role       TEXT NOT NULL,
+    content    TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_messages_session ON messages(session_id, id);
+
+CREATE TABLE IF NOT EXISTS notes (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    content    TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS board_search_req (
+    board_id    TEXT PRIMARY KEY,
+    requirement TEXT NOT NULL DEFAULT '',
+    updated_at  TEXT NOT NULL
+);
+
+-- 简报置信度：每个板块一条（JSON 明细），关联到生成时的简报 id
+CREATE TABLE IF NOT EXISTS digest_confidence (
+    board_id   TEXT PRIMARY KEY,
+    digest_id  INTEGER,
+    score      REAL,
+    level      TEXT,
+    detail     TEXT,
+    created_at TEXT NOT NULL
+);
+"""
+
+# FTS5 虚拟表：优先 trigram（中文友好），失败则退回 unicode61
+FTS_TRIGRAM = """
+CREATE VIRTUAL TABLE IF NOT EXISTS articles_fts USING fts5(
+    title, summary, content,
+    content='articles', content_rowid='id', tokenize='trigram'
+);
+"""
+FTS_UNICODE = """
+CREATE VIRTUAL TABLE IF NOT EXISTS articles_fts USING fts5(
+    title, summary, content,
+    content='articles', content_rowid='id', tokenize='unicode61'
+);
+"""
+
+TRIGGERS = """
+CREATE TRIGGER IF NOT EXISTS articles_ai AFTER INSERT ON articles BEGIN
+  INSERT INTO articles_fts(rowid, title, summary, content) VALUES (new.id, new.title, new.summary, new.content);
+END;
+CREATE TRIGGER IF NOT EXISTS articles_ad AFTER DELETE ON articles BEGIN
+  INSERT INTO articles_fts(articles_fts, rowid, title, summary, content) VALUES('delete', old.id, old.title, old.summary, old.content);
+END;
+CREATE TRIGGER IF NOT EXISTS articles_au AFTER UPDATE ON articles BEGIN
+  INSERT INTO articles_fts(articles_fts, rowid, title, summary, content) VALUES('delete', old.id, old.title, old.summary, old.content);
+  INSERT INTO articles_fts(rowid, title, summary, content) VALUES (new.id, new.title, new.summary, new.content);
+END;
+"""
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def connect() -> sqlite3.Connection:
+    conn = sqlite3.connect(str(config.DB_PATH), timeout=10, check_same_thread=False)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys=ON")
+    return conn
+
+
+def init_db() -> None:
+    with _write_lock, connect() as conn:
+        conn.executescript(SCHEMA)
+        try:
+            conn.execute(FTS_TRIGRAM)
+        except sqlite3.OperationalError:
+            conn.execute(FTS_UNICODE)
+        conn.executescript(TRIGGERS)
+        conn.commit()
+
+
+@contextmanager
+def read_conn():
+    conn = connect()
+    try:
+        yield conn
+    finally:
+        conn.close()
+
+
+# ---------------- 文章 ----------------
+
+def insert_article(article: dict[str, Any]) -> bool:
+    """插入文章；URL 在同一板块内唯一。返回是否真正插入。"""
+    with _write_lock, connect() as conn:
+        try:
+            conn.execute(
+                """INSERT INTO articles
+                   (board_id, source_id, source_name, title, url, published_at, content,
+                    summary, importance, tags, simhash, norm_title, created_at)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (
+                    article["board_id"], article["source_id"], article["source_name"],
+                    article["title"], article["url"], article.get("published_at"),
+                    article.get("content", ""), article.get("summary", ""),
+                    float(article.get("importance", 0)), json.dumps(article.get("tags", []), ensure_ascii=False),
+                    article.get("simhash", ""), article.get("norm_title", ""), _now(),
+                ),
+            )
+            conn.commit()
+            return True
+        except sqlite3.IntegrityError:
+            return False
+
+
+def update_article_summary(article_id: int, summary: str, importance: float, tags: list[str]) -> None:
+    with _write_lock, connect() as conn:
+        conn.execute(
+            "UPDATE articles SET summary=?, importance=?, tags=? WHERE id=?",
+            (summary, importance, json.dumps(tags, ensure_ascii=False), article_id),
+        )
+        conn.commit()
+
+
+def get_candidates_for_sim(board_id: str, days: int = 7) -> list[dict]:
+    """取近 N 天该板块文章的指纹，用于去重比对。"""
+    with read_conn() as conn:
+        rows = conn.execute(
+            """SELECT id, simhash, norm_title, published_at, created_at
+               FROM articles
+               WHERE board_id=? AND (created_at >= date('now', ?))""",
+            (board_id, f"-{days} days"),
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def list_articles(board_id: str, limit: int = 60, min_importance: float = 0,
+                  keyword: str = "") -> list[dict]:
+    """按板块列出文章；keyword 走 FTS5，失败回退 LIKE。所有查询带 board_id。"""
+    with read_conn() as conn:
+        if keyword.strip():
+            try:
+                rows = conn.execute(
+                    """SELECT a.* FROM articles a
+                       JOIN articles_fts f ON f.rowid = a.id
+                       WHERE a.board_id=? AND articles_fts MATCH ? AND a.importance>=?
+                       ORDER BY a.published_at DESC, a.id DESC LIMIT ?""",
+                    (board_id, _fts_query(keyword), min_importance, limit),
+                ).fetchall()
+            except sqlite3.OperationalError:
+                like = f"%{keyword.strip()}%"
+                rows = conn.execute(
+                    """SELECT * FROM articles
+                       WHERE board_id=? AND importance>=? AND (title LIKE ? OR summary LIKE ?)
+                       ORDER BY published_at DESC, id DESC LIMIT ?""",
+                    (board_id, min_importance, like, like, limit),
+                ).fetchall()
+        else:
+            rows = conn.execute(
+                """SELECT * FROM articles
+                   WHERE board_id=? AND importance>=?
+                   ORDER BY published_at DESC, id DESC LIMIT ?""",
+                (board_id, min_importance, limit),
+            ).fetchall()
+    return [_decode_article(dict(r)) for r in rows]
+
+
+def _fts_query(keyword: str) -> str:
+    """把用户输入包成字面短语，避免 MATCH 语法报错。"""
+    kw = keyword.strip().replace('"', '""')
+    return f'"{kw}"'
+
+
+def _decode_article(a: dict) -> dict:
+    try:
+        a["tags"] = json.loads(a.get("tags") or "[]")
+    except (json.JSONDecodeError, TypeError):
+        a["tags"] = []
+    return a
+
+
+def purge_old(days: int = None) -> int:
+    days = days or config.ARTICLE_RETENTION_DAYS
+    with _write_lock, connect() as conn:
+        cur = conn.execute("DELETE FROM articles WHERE created_at < date('now', ?)", (f"-{days} days",))
+        conn.commit()
+        return cur.rowcount
+
+
+# ---------------- 简报 ----------------
+
+def insert_digest(board_id: str, period: str, content: str, article_cnt: int) -> int:
+    with _write_lock, connect() as conn:
+        cur = conn.execute(
+            "INSERT INTO digests(board_id, period, content, article_cnt, created_at) VALUES (?,?,?,?,?)",
+            (board_id, period, content, article_cnt, _now()),
+        )
+        conn.commit()
+        return cur.lastrowid
+
+
+def latest_digest(board_id: str) -> dict | None:
+    with read_conn() as conn:
+        row = conn.execute(
+            "SELECT * FROM digests WHERE board_id=? ORDER BY id DESC LIMIT 1", (board_id,)
+        ).fetchone()
+    return dict(row) if row else None
+
+
+# ---------------- 小白解读 ----------------
+
+def save_plain_explain(board_id: str, digest_id: int | None, content: str) -> None:
+    """覆盖式保存某板块的小白解读（每板块只保留最新一条）。"""
+    with _write_lock, connect() as conn:
+        conn.execute(
+            """INSERT INTO plain_explain(board_id, digest_id, content, created_at)
+               VALUES (?,?,?,?)
+               ON CONFLICT(board_id) DO UPDATE SET
+                 digest_id=excluded.digest_id, content=excluded.content, created_at=excluded.created_at""",
+            (board_id, digest_id, content, _now()),
+        )
+        conn.commit()
+
+
+def latest_plain_explain(board_id: str) -> dict | None:
+    """取小白解读，并附带当前最新简报 id，供前端判断是否过期。"""
+    with read_conn() as conn:
+        row = conn.execute(
+            """SELECT p.*,
+                      (SELECT id FROM digests WHERE board_id=p.board_id ORDER BY id DESC LIMIT 1) AS current_digest_id
+               FROM plain_explain p WHERE p.board_id=?""",
+            (board_id,),
+        ).fetchone()
+    return dict(row) if row else None
+
+
+# ---------------- 知识点 ----------------
+
+def save_knowledge_points(board_id: str, digest_id: int | None, content: str) -> None:
+    """覆盖式保存某板块的知识点 JSON（每板块只保留最新一条）。"""
+    with _write_lock, connect() as conn:
+        conn.execute(
+            """INSERT INTO knowledge_points(board_id, digest_id, content, created_at)
+               VALUES (?,?,?,?)
+               ON CONFLICT(board_id) DO UPDATE SET
+                 digest_id=excluded.digest_id, content=excluded.content, created_at=excluded.created_at""",
+            (board_id, digest_id, content, _now()),
+        )
+        conn.commit()
+
+
+def latest_knowledge_points(board_id: str) -> dict | None:
+    """取知识点，并附带当前最新简报 id，供前端判断是否过期。"""
+    with read_conn() as conn:
+        row = conn.execute(
+            """SELECT k.*,
+                      (SELECT id FROM digests WHERE board_id=k.board_id ORDER BY id DESC LIMIT 1) AS current_digest_id
+               FROM knowledge_points k WHERE k.board_id=?""",
+            (board_id,),
+        ).fetchone()
+    return dict(row) if row else None
+
+
+# ---------------- AI 场景排行 ----------------
+
+def save_ai_ranking(board_id: str, content: str) -> str:
+    """覆盖式保存某板块经 AI 更新的排行 JSON（每板块只保留最新一条）。"""
+    ts = _now()
+    with _write_lock, connect() as conn:
+        conn.execute(
+            """INSERT INTO ai_ranking(board_id, content, created_at)
+               VALUES (?,?,?)
+               ON CONFLICT(board_id) DO UPDATE SET
+                 content=excluded.content, created_at=excluded.created_at""",
+            (board_id, content, ts),
+        )
+        conn.commit()
+    return ts
+
+
+def latest_ai_ranking(board_id: str) -> dict | None:
+    with read_conn() as conn:
+        row = conn.execute("SELECT * FROM ai_ranking WHERE board_id=?", (board_id,)).fetchone()
+    return dict(row) if row else None
+
+
+# ---------------- 简报置信度 ----------------
+
+def save_digest_confidence(board_id: str, digest_id: int | None, score: float,
+                           level: str, detail: dict) -> str:
+    """覆盖式保存某板块简报的置信度（每板块只保留最新一条）。"""
+    ts = _now()
+    with _write_lock, connect() as conn:
+        conn.execute(
+            """INSERT INTO digest_confidence(board_id, digest_id, score, level, detail, created_at)
+               VALUES (?,?,?,?,?,?)
+               ON CONFLICT(board_id) DO UPDATE SET
+                 digest_id=excluded.digest_id, score=excluded.score,
+                 level=excluded.level, detail=excluded.detail, created_at=excluded.created_at""",
+            (board_id, digest_id, score, level, json.dumps(detail, ensure_ascii=False), ts),
+        )
+        conn.commit()
+    return ts
+
+
+def latest_digest_confidence(board_id: str) -> dict | None:
+    """取简报置信度，并附带当前最新简报 id，供前端判断是否过期。"""
+    with read_conn() as conn:
+        row = conn.execute(
+            """SELECT c.*,
+                      (SELECT id FROM digests WHERE board_id=c.board_id ORDER BY id DESC LIMIT 1) AS current_digest_id
+               FROM digest_confidence c WHERE c.board_id=?""",
+            (board_id,),
+        ).fetchone()
+    if not row:
+        return None
+    d = dict(row)
+    try:
+        d["detail"] = json.loads(d.get("detail") or "{}")
+    except (json.JSONDecodeError, TypeError):
+        d["detail"] = {}
+    return d
+
+
+# ---------------- 会话（强隔离） ----------------
+
+def create_session(board_id: str, title: str = "新对话") -> str:
+    sid = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S") + "-" + sid_suffix()
+    with _write_lock, connect() as conn:
+        conn.execute(
+            "INSERT INTO sessions(id, board_id, title, created_at, updated_at) VALUES (?,?,?,?,?)",
+            (sid, board_id, title, _now(), _now()),
+        )
+        conn.commit()
+    return sid
+
+
+def sid_suffix() -> str:
+    import secrets
+    return secrets.token_hex(3)
+
+
+def list_sessions(board_id: str) -> list[dict]:
+    with read_conn() as conn:
+        rows = conn.execute(
+            "SELECT s.*, (SELECT count(*) FROM messages m WHERE m.session_id=s.id) AS msg_count "
+            "FROM sessions s WHERE s.board_id=? ORDER BY s.updated_at DESC",
+            (board_id,),
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def get_session(board_id: str, session_id: str) -> dict | None:
+    """取会话——必须同时匹配 board_id，防止跨板块访问。"""
+    with read_conn() as conn:
+        row = conn.execute(
+            "SELECT * FROM sessions WHERE id=? AND board_id=?", (session_id, board_id)
+        ).fetchone()
+    return dict(row) if row else None
+
+
+def rename_session(board_id: str, session_id: str, title: str) -> None:
+    with _write_lock, connect() as conn:
+        conn.execute(
+            "UPDATE sessions SET title=?, updated_at=? WHERE id=? AND board_id=?",
+            (title, _now(), session_id, board_id),
+        )
+        conn.commit()
+
+
+def delete_session(board_id: str, session_id: str) -> None:
+    with _write_lock, connect() as conn:
+        conn.execute("DELETE FROM messages WHERE session_id=? AND board_id=?", (session_id, board_id))
+        conn.execute("DELETE FROM sessions WHERE id=? AND board_id=?", (session_id, board_id))
+        conn.commit()
+
+
+def add_message(board_id: str, session_id: str, role: str, content: str) -> None:
+    with _write_lock, connect() as conn:
+        conn.execute(
+            "INSERT INTO messages(session_id, board_id, role, content, created_at) VALUES (?,?,?,?,?)",
+            (session_id, board_id, role, content, _now()),
+        )
+        conn.execute("UPDATE sessions SET updated_at=? WHERE id=? AND board_id=?", (_now(), session_id, board_id))
+        conn.commit()
+
+
+def list_messages(board_id: str, session_id: str, limit: int = 60) -> list[dict]:
+    """列消息——同时校验 board_id。"""
+    with read_conn() as conn:
+        rows = conn.execute(
+            "SELECT role, content, created_at FROM messages WHERE session_id=? AND board_id=? ORDER BY id ASC LIMIT ?",
+            (session_id, board_id, limit),
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+# ---------------- 笔记本（全局，跨板块） ----------------
+
+def create_note(content: str = "") -> int:
+    with _write_lock, connect() as conn:
+        cur = conn.execute(
+            "INSERT INTO notes(content, created_at, updated_at) VALUES (?,?,?)",
+            (content, _now(), _now()),
+        )
+        conn.commit()
+        return cur.lastrowid
+
+
+def list_notes() -> list[dict]:
+    with read_conn() as conn:
+        rows = conn.execute("SELECT * FROM notes ORDER BY updated_at DESC, id DESC").fetchall()
+    return [dict(r) for r in rows]
+
+
+def get_note(note_id: int) -> dict | None:
+    with read_conn() as conn:
+        row = conn.execute("SELECT * FROM notes WHERE id=?", (note_id,)).fetchone()
+    return dict(row) if row else None
+
+
+def update_note(note_id: int, content: str) -> None:
+    with _write_lock, connect() as conn:
+        conn.execute(
+            "UPDATE notes SET content=?, updated_at=? WHERE id=?",
+            (content, _now(), note_id),
+        )
+        conn.commit()
+
+
+def delete_note(note_id: int) -> None:
+    with _write_lock, connect() as conn:
+        conn.execute("DELETE FROM notes WHERE id=?", (note_id,))
+        conn.commit()
+
+
+# ---------------- 板块搜索要求（用户自定义） ----------------
+
+def get_search_req(board_id: str) -> str:
+    with read_conn() as conn:
+        row = conn.execute("SELECT requirement FROM board_search_req WHERE board_id=?", (board_id,)).fetchone()
+    return (row["requirement"] if row else "").strip()
+
+
+def set_search_req(board_id: str, requirement: str) -> None:
+    with _write_lock, connect() as conn:
+        conn.execute(
+            """INSERT INTO board_search_req(board_id, requirement, updated_at)
+               VALUES (?,?,?)
+               ON CONFLICT(board_id) DO UPDATE SET
+                 requirement=excluded.requirement, updated_at=excluded.updated_at""",
+            (board_id, requirement, _now()),
+        )
+        conn.commit()
+
+
+# ---------------- 统计 ----------------
+
+def board_stats() -> dict[str, dict]:
+    with read_conn() as conn:
+        rows = conn.execute(
+            """SELECT board_id,
+                      count(*) AS articles,
+                      max(published_at) AS latest
+               FROM articles GROUP BY board_id"""
+        ).fetchall()
+        dig = conn.execute("SELECT board_id, count(*) AS digests FROM digests GROUP BY board_id").fetchall()
+    stats = {r["board_id"]: {"articles": r["articles"], "latest": r["latest"], "digests": 0} for r in rows}
+    for r in dig:
+        stats.setdefault(r["board_id"], {"articles": 0, "latest": None, "digests": 0})["digests"] = r["digests"]
+    return stats

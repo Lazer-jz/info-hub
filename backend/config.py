@@ -1,0 +1,329 @@
+"""全局配置：板块定义、信源清单、DeepSeek 参数、路径。
+
+信源以「权威、可核验」为筛选原则：优先通讯社、官方机构、顶级期刊与官方博客。
+每条信源标注 type：
+  - rss    : 标准 RSS/Atom，用 feedparser 解析
+  - github : GitHub 官方 API（高星工具榜 / Trending 搜索）
+  - api    : 需要特殊解析的 JSON API（如 HuggingFace Daily Papers）
+所有信源只做客观事实抓取与摘要，不做立场性解读。
+"""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+# ---------- 路径 ----------
+BASE_DIR = Path(__file__).resolve().parent.parent          # info-hub/
+DATA_DIR = BASE_DIR / "data"
+FRONTEND_DIR = BASE_DIR / "frontend"
+DB_PATH = DATA_DIR / "hub.db"
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+
+# ---------- 环境变量 ----------
+load_dotenv(BASE_DIR / ".env")
+
+DEEPSEEK_API_KEY = os.getenv("DEEPSEEK_API_KEY", "").strip()
+DEEPSEEK_BASE_URL = os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com").strip()
+DEEPSEEK_MODEL = os.getenv("DEEPSEEK_MODEL", "deepseek-chat").strip()
+DEEPSEEK_REASONER_MODEL = os.getenv("DEEPSEEK_REASONER_MODEL", "deepseek-reasoner").strip()
+GITHUB_TOKEN = os.getenv("GITHUB_TOKEN", "").strip()
+PORT = int(os.getenv("PORT", "18760"))
+
+# ---------- 自动控制（成本相关） ----------
+def _env_bool(name: str, default: bool = False) -> bool:
+    v = os.getenv(name, "").strip().lower()
+    if v == "":
+        return default
+    return v in ("1", "true", "yes", "on")
+
+# 是否启用定时自动抓取。默认关闭：不打开软件时不联网、不产生任何开支。
+AUTO_FETCH_ENABLED = _env_bool("AUTO_FETCH_ENABLED", False)
+# 定时抓取到新文章后，是否自动调用 DeepSeek 做摘要/简报/小白解读（消耗 token）。
+# 默认关闭：即使开启自动抓取，也只抓取入库不调 AI，零 token 开支。
+AUTO_AI_PROCESS = _env_bool("AUTO_AI_PROCESS", False)
+
+# 抓取网络参数
+HTTP_TIMEOUT = 20          # 单次请求超时（秒）
+HTTP_RETRIES = 2           # 失败重试次数
+MAX_ARTICLES_PER_SOURCE = 25   # 每个信源单次最多取多少条
+MAX_CONTENT_CHARS = 6000   # 送入 LLM 的正文截断长度
+ARTICLE_RETENTION_DAYS = 60   # 文章保留天数
+SIMHASH_THRESHOLD = 3      # 汉明距离 <= 3 视为重复
+TITLE_SIM_THRESHOLD = 0.86 # 标题相似度阈值（跨源同事件）
+
+# ---------- 板块定义 ----------
+# interval: 自动刷新间隔（分钟）；0 表示仅手动刷新
+BOARDS: list[dict] = [
+    {"id": "politics",   "name": "政治",   "interval": 180,
+     "desc": "权威媒体的客观事实性新闻，仅摘要不解读"},
+    {"id": "economy",    "name": "经济",   "interval": 120,
+     "desc": "宏观经济、市场与政策动向"},
+    {"id": "finance",    "name": "金融投资", "interval": 120,
+     "desc": "央行政策、资本市场、资产与投资动态"},
+    {"id": "livelihood", "name": "民生",   "interval": 360,
+     "desc": "教育、医疗、就业、公共安全等民生议题"},
+    {"id": "ecology",    "name": "生态",   "interval": 360,
+     "desc": "气候、环境与可持续发展"},
+    {"id": "energy",     "name": "能源与材料", "interval": 360,
+     "desc": "能源技术、新材料与物质科学前沿"},
+    {"id": "tech",       "name": "科技",   "interval": 120,
+     "desc": "科技前沿与产业动态"},
+    {"id": "retrieval",  "name": "信息检索技术", "interval": 180,
+     "desc": "搜索、RAG、向量数据库与知识工程前沿"},
+    {"id": "embodied",   "name": "具身智能", "interval": 120,
+     "desc": "机器人、具身智能与物理世界交互前沿"},
+    {"id": "brain",      "name": "脑科学", "interval": 360,
+     "desc": "神经科学、大脑认知与脑机接口研究"},
+    {"id": "biomed",     "name": "生物医药与长寿", "interval": 180,
+     "desc": "医学、生物技术与抗衰老研究前沿"},
+    {"id": "psychology", "name": "心理学", "interval": 360,
+     "desc": "认知、情绪、行为与社会心理学前沿研究"},
+    {"id": "bci",        "name": "脑机接口", "interval": 180,
+     "desc": "脑机接口技术、临床试验与产业化进展"},
+    {"id": "philosophy", "name": "哲学",   "interval": 720,
+     "desc": "哲学前沿、伦理讨论与思想动态"},
+    {"id": "arts",       "name": "综合艺术", "interval": 360,
+     "desc": "音乐、电影、动画、动漫、摄影等艺术动态"},
+    {"id": "culture",    "name": "文化",   "interval": 360,
+     "desc": "全球文化、文化遗产、图书与人文动态"},
+    {"id": "github",     "name": "GitHub工具", "interval": 180,
+     "desc": "GitHub 高使用量 / 高增长开源工具"},
+    {"id": "math",       "name": "数学突破", "interval": 720,
+     "desc": "数学界重点突破与前沿论文"},
+    {"id": "ai",         "name": "顶级AI动态", "interval": 60,
+     "desc": "国外顶级 AI 实验室的发展动态与重大突破"},
+    {"id": "computer",   "name": "计算机", "interval": 120,
+     "desc": "计算机科学、系统、编程语言与计算理论前沿"},
+    {"id": "translation", "name": "语言翻译", "interval": 180,
+     "desc": "自然语言、数学语言、计算机语言之间的关系与转换"},
+    {"id": "biography",  "name": "人物传记", "interval": 0,
+     "desc": "按时代与身份分类的影响世界的历史人物与当代名人传记"},
+]
+
+BOARD_IDS = [b["id"] for b in BOARDS]
+BOARD_MAP = {b["id"]: b for b in BOARDS}
+
+# 启用「学科学习」功能的板块：以资讯中学科的专有名词为对象，通俗讲解并组织成学习脉络。
+# 人物传记板块无资讯流（interval=0），无简报可依托，故排除。
+KNOWLEDGE_BOARDS = set(BOARD_IDS) - {"biography"}
+
+# 启用「AI 排行」功能的板块（按使用场景展示主流大模型排行）
+RANKING_BOARDS = {"ai"}
+
+# ---------- 信源清单 ----------
+# 每条：{id, board, name, url, type, enabled}
+# 说明：
+#   politics 板块仅聚合通讯社/主流媒体的事实性报道，程序只做客观摘要，不做政治立场分析。
+SOURCES: list[dict] = [
+    # 政治（客观事实性新闻）
+    {"id": "france24_world", "board": "politics", "name": "France 24 World", "type": "rss", "enabled": True,
+     "url": "https://www.france24.com/en/rss"},
+    {"id": "npr_world", "board": "politics", "name": "NPR World", "type": "rss", "enabled": True,
+     "url": "https://feeds.npr.org/1004/rss.xml"},
+    {"id": "npr_politics", "board": "politics", "name": "NPR Politics", "type": "rss", "enabled": True,
+     "url": "https://feeds.npr.org/1014/rss.xml"},
+    {"id": "reuters_world", "board": "politics", "name": "Reuters World", "type": "rss", "enabled": False,
+     "url": "https://www.reutersagency.com/feed/?taxonomy=best-topics&post_type=best"},
+    {"id": "ap_top", "board": "politics", "name": "AP News", "type": "rss", "enabled": False,
+     "url": "https://rsshub.app/apnews/topics/apf-topnews"},
+    {"id": "bbc_world", "board": "politics", "name": "BBC World", "type": "rss", "enabled": False,
+     "url": "https://feeds.bbci.co.uk/news/world/rss.xml"},
+
+    # 经济
+    {"id": "reuters_business", "board": "economy", "name": "Reuters Business", "type": "rss", "enabled": True,
+     "url": "https://www.reutersagency.com/feed/?taxonomy=best-sectors&post_type=best"},
+    {"id": "ft", "board": "economy", "name": "Financial Times", "type": "rss", "enabled": True,
+     "url": "https://www.ft.com/rss/home"},
+    {"id": "cnbc", "board": "economy", "name": "CNBC", "type": "rss", "enabled": True,
+     "url": "https://www.cnbc.com/id/10000664/device/rss/rss.html"},
+    {"id": "imf", "board": "economy", "name": "IMF News", "type": "rss", "enabled": True,
+     "url": "https://www.imf.org/en/News/RSS?language=eng"},
+
+    # 具身智能（机器人 / 具身交互，官方与顶级科技媒体）
+    {"id": "ieee_robotics", "board": "embodied", "name": "IEEE Spectrum Robotics", "type": "rss", "enabled": True,
+     "url": "https://spectrum.ieee.org/feeds/topic/robotics.rss"},
+    {"id": "robotics_automation", "board": "embodied", "name": "Robotics & Automation News", "type": "rss", "enabled": True,
+     "url": "https://roboticsandautomationnews.com/feed/"},
+    {"id": "tc_robotics", "board": "embodied", "name": "TechCrunch Robotics", "type": "rss", "enabled": True,
+     "url": "https://techcrunch.com/tag/robotics/feed/"},
+
+    # 脑科学（顶级期刊 / 权威科学机构）
+    {"id": "nature_neuro", "board": "brain", "name": "Nature Neuroscience", "type": "rss", "enabled": True,
+     "url": "https://www.nature.com/neuro.rss"},
+    {"id": "nature_rev_neuro", "board": "brain", "name": "Nature Reviews Neuroscience", "type": "rss", "enabled": True,
+     "url": "https://www.nature.com/nrn.rss"},
+    {"id": "science_aaas", "board": "brain", "name": "Science (AAAS)", "type": "rss", "enabled": True,
+     "url": "https://www.science.org/rss/news_current.xml"},
+
+    # 心理学（顶级期刊 / 权威学会 / 心理科学新闻）
+    {"id": "nature_human_behav", "board": "psychology", "name": "Nature Human Behaviour", "type": "rss", "enabled": True,
+     "url": "https://www.nature.com/nathumbehav.rss"},
+    {"id": "aps_observer", "board": "psychology", "name": "APS Observer", "type": "rss", "enabled": True,
+     "url": "https://www.psychologicalscience.org/observer/rss"},
+    {"id": "sciencedaily_psych", "board": "psychology", "name": "ScienceDaily Psychology", "type": "rss", "enabled": True,
+     "url": "https://www.sciencedaily.com/rss/mind_brain/psychology.xml"},
+
+    # 脑机接口（权威研究联盟 / BCI 头部公司 / 科技媒体）
+    {"id": "braingate", "board": "bci", "name": "BrainGate", "type": "rss", "enabled": True,
+     "url": "https://www.braingate.org/feed/"},
+    {"id": "medicalxpress_bci", "board": "bci", "name": "Medical Xpress BCI", "type": "rss", "enabled": True,
+     "url": "https://medicalxpress.com/rss-feed/tags/brain-computer+interface/"},
+    {"id": "blackrock", "board": "bci", "name": "Blackrock Neurotech", "type": "rss", "enabled": True,
+     "url": "https://blackrockneurotech.com/feed/"},
+    {"id": "tc_bci", "board": "bci", "name": "TechCrunch BCI", "type": "rss", "enabled": True,
+     "url": "https://techcrunch.com/tag/brain-computer-interface/feed/"},
+    {"id": "ieee_biomed", "board": "bci", "name": "IEEE Spectrum Biomedical", "type": "rss", "enabled": True,
+     "url": "https://spectrum.ieee.org/feeds/topic/biomedical.rss"},
+
+    # 哲学（哲学新闻 / 思想类权威媒体）
+    {"id": "daily_nous", "board": "philosophy", "name": "Daily Nous", "type": "rss", "enabled": True,
+     "url": "https://dailynous.com/feed/"},
+    {"id": "aeon", "board": "philosophy", "name": "Aeon", "type": "rss", "enabled": True,
+     "url": "https://aeon.co/feed.rss"},
+    {"id": "phil_mag", "board": "philosophy", "name": "The Philosophers' Magazine", "type": "rss", "enabled": True,
+     "url": "https://philosophersmag.com/feed/"},
+
+    # 综合艺术（音乐 / 电影 / 动画动漫 / 摄影 / 综合艺术）
+    {"id": "billboard", "board": "arts", "name": "Billboard (音乐)", "type": "rss", "enabled": True,
+     "url": "https://www.billboard.com/feed/"},
+    {"id": "nme", "board": "arts", "name": "NME (音乐/流行)", "type": "rss", "enabled": True,
+     "url": "https://www.nme.com/feed"},
+    {"id": "variety", "board": "arts", "name": "Variety (电影)", "type": "rss", "enabled": True,
+     "url": "https://variety.com/feed/"},
+    {"id": "indiewire", "board": "arts", "name": "IndieWire (电影)", "type": "rss", "enabled": True,
+     "url": "https://www.indiewire.com/feed/"},
+    {"id": "cartoon_brew", "board": "arts", "name": "Cartoon Brew (动画/动漫)", "type": "rss", "enabled": True,
+     "url": "https://www.cartoonbrew.com/feed"},
+    {"id": "dpreview", "board": "arts", "name": "DPReview (摄影)", "type": "rss", "enabled": True,
+     "url": "https://www.dpreview.com/feeds/news.xml"},
+    {"id": "fstoppers", "board": "arts", "name": "Fstoppers (摄影)", "type": "rss", "enabled": True,
+     "url": "https://fstoppers.com/feed"},
+    {"id": "artforum", "board": "arts", "name": "Artforum (综合艺术)", "type": "rss", "enabled": True,
+     "url": "https://www.artforum.com/feed/rss"},
+
+    # 民生
+    {"id": "bbc_health", "board": "livelihood", "name": "BBC Health", "type": "rss", "enabled": True,
+     "url": "https://feeds.bbci.co.uk/news/health/rss.xml"},
+    {"id": " who_intro", "board": "livelihood", "name": "WHO News", "type": "rss", "enabled": True,
+     "url": "https://www.who.int/rss-feeds/news-english.xml"},
+    {"id": "edweek", "board": "livelihood", "name": "Education Week", "type": "rss", "enabled": True,
+     "url": "https://www.edweek.org/rss"},
+
+    # 生态
+    {"id": "phys_earth", "board": "ecology", "name": "Phys.org Earth News", "type": "rss", "enabled": True,
+     "url": "https://phys.org/rss-feed/earth-news/"},
+    {"id": "ens", "board": "ecology", "name": "ENS Environment", "type": "rss", "enabled": True,
+     "url": "https://www.ens-newswire.com/feed"},
+    {"id": "mongabay", "board": "ecology", "name": "Mongabay", "type": "rss", "enabled": True,
+     "url": "https://news.mongabay.com/feed/"},
+    {"id": "nasa_earth", "board": "ecology", "name": "NASA Earth Observatory", "type": "rss", "enabled": False,
+     "url": "https://earthobservatory.nasa.gov/feeds/earthobservatory.rss"},
+    {"id": "noaa", "board": "ecology", "name": "NOAA Climate", "type": "rss", "enabled": False,
+     "url": "https://www.climate.gov/news/feed"},
+
+    # 科技
+    {"id": "techcrunch", "board": "tech", "name": "TechCrunch", "type": "rss", "enabled": True,
+     "url": "https://techcrunch.com/feed/"},
+    {"id": "theverge", "board": "tech", "name": "The Verge", "type": "rss", "enabled": True,
+     "url": "https://www.theverge.com/rss/index.xml"},
+    {"id": "mit_tr", "board": "tech", "name": "MIT Tech Review", "type": "rss", "enabled": True,
+     "url": "https://www.technologyreview.com/feed/"},
+    {"id": "nature", "board": "tech", "name": "Nature", "type": "rss", "enabled": True,
+     "url": "https://www.nature.com/nature.rss"},
+
+    # GitHub（官方 API）
+    {"id": "gh_top", "board": "github", "name": "GitHub 高星榜", "type": "github", "enabled": True,
+     "url": "top"},
+    {"id": "gh_trending", "board": "github", "name": "GitHub 近期高增长", "type": "github", "enabled": True,
+     "url": "trending"},
+
+    # 数学
+    {"id": "arxiv_math", "board": "math", "name": "arXiv Math", "type": "rss", "enabled": True,
+     "url": "https://export.arxiv.org/rss/math"},
+    {"id": "quanta", "board": "math", "name": "Quanta Magazine", "type": "rss", "enabled": True,
+     "url": "https://api.quantamagazine.org/feed/"},
+    {"id": "ams", "board": "math", "name": "AMS News", "type": "rss", "enabled": True,
+     "url": "https://www.ams.org/news/rss.xml"},
+
+    # 顶级 AI 动态
+    {"id": "openai", "board": "ai", "name": "OpenAI News", "type": "rss", "enabled": True,
+     "url": "https://openai.com/news/rss.xml"},
+    {"id": "deepmind", "board": "ai", "name": "Google DeepMind", "type": "rss", "enabled": True,
+     "url": "https://deepmind.google/blog/rss.xml"},
+    {"id": "anthropic", "board": "ai", "name": "Anthropic News", "type": "rss", "enabled": True,
+     "url": "https://www.anthropic.com/rss.xml"},
+    {"id": "hf_papers", "board": "ai", "name": "HuggingFace Daily Papers", "type": "api", "enabled": True,
+     "url": "https://huggingface.co/api/daily_papers"},
+    {"id": "arxiv_ai", "board": "ai", "name": "arXiv cs.AI", "type": "rss", "enabled": True,
+     "url": "https://export.arxiv.org/rss/cs.AI"},
+
+    # 金融投资（央行 / 权威财经媒体，客观事实性市场资讯）
+    {"id": "fed", "board": "finance", "name": "Federal Reserve", "type": "rss", "enabled": True,
+     "url": "https://www.federalreserve.gov/feeds/press_all.xml"},
+    {"id": "cnbc_markets", "board": "finance", "name": "CNBC Markets", "type": "rss", "enabled": True,
+     "url": "https://www.cnbc.com/id/20910258/device/rss/rss.html"},
+    {"id": "marketwatch", "board": "finance", "name": "MarketWatch", "type": "rss", "enabled": True,
+     "url": "https://feeds.content.dowjones.io/public/rss/mw_topstories"},
+
+    # 信息检索技术（学术前沿 + 向量数据库官方博客）
+    {"id": "arxiv_cscl", "board": "retrieval", "name": "arXiv cs.CL", "type": "rss", "enabled": True,
+     "url": "https://export.arxiv.org/rss/cs.CL"},
+    {"id": "weaviate", "board": "retrieval", "name": "Weaviate Blog", "type": "rss", "enabled": True,
+     "url": "https://weaviate.io/blog/rss.xml"},
+    {"id": "pinecone", "board": "retrieval", "name": "Pinecone Blog", "type": "rss", "enabled": True,
+     "url": "https://www.pinecone.io/blog/rss.xml"},
+
+    # 生物医药与长寿（顶级医学期刊）
+    {"id": "nature_med", "board": "biomed", "name": "Nature Medicine", "type": "rss", "enabled": True,
+     "url": "https://www.nature.com/nm.rss"},
+    {"id": "lancet", "board": "biomed", "name": "The Lancet", "type": "rss", "enabled": True,
+     "url": "https://www.thelancet.com/rssfeed/lancet_current.xml"},
+    {"id": "nature_aging", "board": "biomed", "name": "Nature Aging", "type": "rss", "enabled": True,
+     "url": "https://www.nature.com/nataging.rss"},
+
+    # 能源与材料（顶级期刊 + IEEE）
+    {"id": "nature_energy", "board": "energy", "name": "Nature Energy", "type": "rss", "enabled": True,
+     "url": "https://www.nature.com/nenergy.rss"},
+    {"id": "nature_materials", "board": "energy", "name": "Nature Materials", "type": "rss", "enabled": True,
+     "url": "https://www.nature.com/nmat.rss"},
+    {"id": "ieee_energy", "board": "energy", "name": "IEEE Spectrum Energy", "type": "rss", "enabled": True,
+     "url": "https://spectrum.ieee.org/feeds/topic/energy.rss"},
+
+    # 计算机（权威协会 / 顶级期刊 / 学术前沿）
+    {"id": "ieee_computing", "board": "computer", "name": "IEEE Spectrum Computing", "type": "rss", "enabled": True,
+     "url": "https://spectrum.ieee.org/feeds/topic/computing.rss"},
+    {"id": "arxiv_csse", "board": "computer", "name": "arXiv cs.SE（软件工程）", "type": "rss", "enabled": True,
+     "url": "https://rss.arxiv.org/rss/cs.SE"},
+    {"id": "arxiv_cspl", "board": "computer", "name": "arXiv cs.PL（编程语言）", "type": "rss", "enabled": True,
+     "url": "https://rss.arxiv.org/rss/cs.PL"},
+
+    # 语言翻译（自然语言 / 形式语言 / 逻辑与数学语言，权威学术前沿）
+    {"id": "arxiv_cscl_t", "board": "translation", "name": "arXiv cs.CL（自然语言/机器翻译）", "type": "rss", "enabled": True,
+     "url": "https://rss.arxiv.org/rss/cs.CL"},
+    {"id": "arxiv_csfl", "board": "translation", "name": "arXiv cs.FL（形式语言与自动机）", "type": "rss", "enabled": True,
+     "url": "https://rss.arxiv.org/rss/cs.FL"},
+    {"id": "arxiv_cslo", "board": "translation", "name": "arXiv cs.LO（逻辑与数学语言）", "type": "rss", "enabled": True,
+     "url": "https://rss.arxiv.org/rss/cs.LO"},
+
+    # 文化（权威公共广播 / 文学权威平台）
+    {"id": "npr_culture", "board": "culture", "name": "NPR Arts & Culture", "type": "rss", "enabled": True,
+     "url": "https://feeds.npr.org/1008/rss.xml"},
+    {"id": "npr_books", "board": "culture", "name": "NPR Books（图书/文学）", "type": "rss", "enabled": True,
+     "url": "https://feeds.npr.org/1032/rss.xml"},
+    {"id": "lithub", "board": "culture", "name": "Literary Hub（文学文化）", "type": "rss", "enabled": True,
+     "url": "https://lithub.com/feed/"},
+]
+
+# 修正占位 id（避免上面 who_intro 前导空格）
+for _s in SOURCES:
+    _s["id"] = _s["id"].strip()
+
+# 仅保留有效 board 的信源
+SOURCES = [s for s in SOURCES if s["board"] in BOARD_IDS]
+
+
+def sources_for(board_id: str) -> list[dict]:
+    """返回某板块启用的信源。"""
+    return [dict(s) for s in SOURCES if s["board"] == board_id and s.get("enabled")]

@@ -1,0 +1,369 @@
+"""FastAPI 入口：板块/资讯/简报/会话/对话 API + 前端静态托管。
+
+会话强隔离：所有涉及会话与消息的路由都先校验 session 属于该 board_id。
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+from contextlib import asynccontextmanager
+from typing import Any
+
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import FileResponse, StreamingResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+from . import ai_ranking, config, db, scheduler, summarizer
+from .fetchers import sources as source_fetchers
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+)
+log = logging.getLogger("main")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    db.init_db()
+    scheduler.start()
+    log.info("信息中心已就绪，访问 http://127.0.0.1:%d", config.PORT)
+    yield
+    scheduler.shutdown()
+
+
+app = FastAPI(title="ONEPIECE", version="1.0", lifespan=lifespan)
+
+
+# ---------------- 请求模型 ----------------
+
+class ChatIn(BaseModel):
+    session_id: str
+    question: str
+    web_search: bool = False
+
+
+class SessionIn(BaseModel):
+    title: str = "新对话"
+
+
+class SessionRename(BaseModel):
+    title: str
+
+
+class NoteIn(BaseModel):
+    content: str = ""
+
+
+class SearchReqIn(BaseModel):
+    requirement: str = ""
+
+
+# ---------------- 通用 ----------------
+
+def _check_board(board_id: str) -> None:
+    if board_id not in config.BOARD_MAP:
+        raise HTTPException(404, "未知板块")
+
+
+@app.get("/api/status")
+async def api_status() -> dict[str, Any]:
+    return {
+        "api_key_configured": bool(config.DEEPSEEK_API_KEY),
+        "scheduler_running": scheduler.is_running(),
+        "model": config.DEEPSEEK_MODEL,
+        "reasoner_model": config.DEEPSEEK_REASONER_MODEL,
+        "boards": len(config.BOARDS),
+        "auto_fetch": config.AUTO_FETCH_ENABLED,
+        "auto_ai": config.AUTO_AI_PROCESS,
+        "knowledge_boards": sorted(config.KNOWLEDGE_BOARDS),
+        "ranking_boards": sorted(config.RANKING_BOARDS),
+    }
+
+
+@app.get("/api/boards")
+async def api_boards() -> list[dict[str, Any]]:
+    stats = db.board_stats()
+    out = []
+    for b in config.BOARDS:
+        s = stats.get(b["id"], {})
+        out.append({**b, "articles": s.get("articles", 0), "digests": s.get("digests", 0),
+                    "latest": s.get("latest")})
+    return out
+
+
+# ---------------- 资讯与简报 ----------------
+
+@app.get("/api/{board_id}/articles")
+async def api_articles(
+    board_id: str,
+    limit: int = Query(60, ge=1, le=200),
+    min_importance: float = Query(0, ge=0, le=10),
+    keyword: str = Query(""),
+) -> list[dict]:
+    _check_board(board_id)
+    return db.list_articles(board_id, limit=limit, min_importance=min_importance, keyword=keyword)
+
+
+@app.get("/api/{board_id}/digest")
+async def api_digest(board_id: str) -> dict[str, Any]:
+    _check_board(board_id)
+    digest = db.latest_digest(board_id)
+    if not digest:
+        return {"content": None, "message": "暂无简报，请先刷新资讯"}
+    # 附带简报置信度（来源可信度 × 材料充分性，本地计算，零 token）
+    conf = db.latest_digest_confidence(board_id)
+    digest["confidence"] = conf or None
+    return digest
+
+
+@app.get("/api/{board_id}/plain-explain")
+async def api_plain_explain(board_id: str) -> dict[str, Any]:
+    """取该板块的小白解读；stale=True 表示简报已更新、解读可能过期。"""
+    _check_board(board_id)
+    item = db.latest_plain_explain(board_id)
+    if not item:
+        return {"content": None, "message": "暂无小白解读，请点击生成"}
+    item["stale"] = (item.get("digest_id") != item.get("current_digest_id"))
+    return item
+
+
+@app.post("/api/{board_id}/plain-explain")
+async def api_generate_plain_explain(board_id: str) -> dict[str, Any]:
+    """基于最新简报（重新）生成小白解读。"""
+    _check_board(board_id)
+    content = await summarizer.generate_plain_explain(board_id)
+    if not content:
+        raise HTTPException(400, "生成失败：该板块暂无简报或 DeepSeek 调用失败")
+    return {"content": content, "ok": True}
+
+
+@app.get("/api/{board_id}/knowledge-points")
+async def api_knowledge_points(board_id: str) -> dict[str, Any]:
+    """取该板块学科学习脉络；stale=True 表示简报已更新、脉络可能过期。"""
+    _check_board(board_id)
+    if board_id not in config.KNOWLEDGE_BOARDS:
+        return {"supported": False, "topics": [], "message": "该板块未启用学科学习功能"}
+    item = db.latest_knowledge_points(board_id)
+    if not item:
+        return {"supported": True, "topics": [], "message": "暂无学科学习内容，请点击生成"}
+    try:
+        obj = json.loads(item["content"])
+    except (json.JSONDecodeError, TypeError):
+        obj = {"topics": [], "全局不确定项": "学科学习数据解析失败"}
+    obj["supported"] = True
+    obj["created_at"] = item["created_at"]
+    obj["stale"] = (item.get("digest_id") != item.get("current_digest_id"))
+    return obj
+
+
+@app.post("/api/{board_id}/knowledge-points")
+async def api_generate_knowledge_points(board_id: str) -> dict[str, Any]:
+    """基于当天简报与资讯，把学科的专有名词组织成通俗学习脉络。"""
+    _check_board(board_id)
+    if board_id not in config.KNOWLEDGE_BOARDS:
+        raise HTTPException(400, "该板块未启用学科学习功能")
+    obj = await summarizer.generate_knowledge_points(board_id)
+    if not obj:
+        raise HTTPException(400, "生成失败：该板块暂无简报或 DeepSeek 调用失败")
+    return {"ok": True, **obj}
+
+
+def _ranking_response(board_id: str) -> dict[str, Any]:
+    """组装排行响应：优先返回 AI 更新后入库的版本，否则返回内置快照。"""
+    seed = ai_ranking.get_ranking()
+    stored = db.latest_ai_ranking(board_id)
+    data = ai_ranking.merge_ranking(seed, stored["content"] if stored else None)
+    if stored:
+        data["created_at"] = stored.get("created_at")
+    return {"supported": True, **data}
+
+
+@app.get("/api/{board_id}/ai-ranking")
+async def api_ai_ranking(board_id: str) -> dict[str, Any]:
+    """按使用场景划分的主流 AI 排行（仅白名单板块可用）。"""
+    _check_board(board_id)
+    if board_id not in config.RANKING_BOARDS:
+        return {"supported": False, "scenarios": [], "message": "该板块未启用 AI 排行功能"}
+    return _ranking_response(board_id)
+
+
+@app.post("/api/{board_id}/ai-ranking")
+async def api_update_ai_ranking(board_id: str) -> dict[str, Any]:
+    """结合最新资讯，用 DeepSeek 重新评估排行并入库（手动触发，按次消耗 token）。"""
+    _check_board(board_id)
+    if board_id not in config.RANKING_BOARDS:
+        raise HTTPException(400, "该板块未启用 AI 排行功能")
+    try:
+        obj = await summarizer.generate_ai_ranking(board_id)
+    except summarizer.NoApiKeyError as e:
+        raise HTTPException(400, str(e))
+    if not obj:
+        raise HTTPException(400, "更新失败：DeepSeek 调用失败或输出格式不合法，请稍后重试")
+    return {"ok": True, **_ranking_response(board_id)}
+
+
+@app.post("/api/{board_id}/refresh")
+async def api_refresh(board_id: str) -> dict[str, Any]:
+    _check_board(board_id)
+    result = await scheduler.refresh_and_summarize(board_id)
+    return result
+
+
+@app.post("/api/refresh-all")
+async def api_refresh_all() -> list[dict[str, Any]]:
+    async def one(bid: str) -> dict:
+        return await scheduler.refresh_and_summarize(bid)
+    returns = await asyncio.gather(*(one(b["id"]) for b in config.BOARDS))
+    return list(returns)
+
+
+# ---------------- 会话（强隔离） ----------------
+
+@app.get("/api/{board_id}/sessions")
+async def api_sessions(board_id: str) -> list[dict]:
+    _check_board(board_id)
+    return db.list_sessions(board_id)
+
+
+@app.post("/api/{board_id}/sessions")
+async def api_create_session(board_id: str, body: SessionIn) -> dict:
+    _check_board(board_id)
+    sid = db.create_session(board_id, body.title or "新对话")
+    return {"session_id": sid, "title": body.title}
+
+
+@app.patch("/api/{board_id}/sessions/{session_id}")
+async def api_rename_session(board_id: str, session_id: str, body: SessionRename) -> dict:
+    _check_board(board_id)
+    if not db.get_session(board_id, session_id):
+        raise HTTPException(404, "会话不存在")
+    db.rename_session(board_id, session_id, body.title)
+    return {"ok": True}
+
+
+@app.delete("/api/{board_id}/sessions/{session_id}")
+async def api_delete_session(board_id: str, session_id: str) -> dict:
+    _check_board(board_id)
+    if not db.get_session(board_id, session_id):
+        raise HTTPException(404, "会话不存在")
+    db.delete_session(board_id, session_id)
+    return {"ok": True}
+
+
+@app.get("/api/{board_id}/sessions/{session_id}/messages")
+async def api_messages(board_id: str, session_id: str) -> list[dict]:
+    _check_board(board_id)
+    if not db.get_session(board_id, session_id):
+        raise HTTPException(404, "会话不存在")
+    return db.list_messages(board_id, session_id)
+
+
+def _short_title(text: str, limit: int = 20) -> str:
+    """把首个问题压缩为会话标题：合并空白，超长截断并加省略号。"""
+    s = " ".join((text or "").split())
+    if len(s) <= limit:
+        return s
+    return s[:limit].rstrip() + "…"
+
+
+@app.post("/api/{board_id}/sessions/{session_id}/chat")
+async def api_chat(board_id: str, session_id: str, body: ChatIn) -> StreamingResponse:
+    _check_board(board_id)
+    if body.session_id != session_id:
+        raise HTTPException(400, "session_id 不一致")
+    if not db.get_session(board_id, session_id):
+        raise HTTPException(404, "会话不存在")
+    question = (body.question or "").strip()
+    if not question:
+        raise HTTPException(400, "问题不能为空")
+
+    history = db.list_messages(board_id, session_id)
+    # 新对话的首个问题：把「新对话 HH:MM」同步为问题简写
+    if not history:
+        sess = db.get_session(board_id, session_id)
+        title = _short_title(question)
+        if sess and title and (not sess.get("title") or str(sess["title"]).startswith("新对话")):
+            db.rename_session(board_id, session_id, title)
+    db.add_message(board_id, session_id, "user", question)
+
+    def _sse(text: str) -> str:
+        # JSON 编码保留增量里的空格与换行，避免 SSE 行协议截断排版
+        return f"data: {json.dumps(text, ensure_ascii=False)}\n\n"
+
+    async def gen():
+        parts: list[str] = []
+        try:
+            async for delta in summarizer.stream_chat(board_id, history, question, web_search=body.web_search):
+                parts.append(delta)
+                yield _sse(delta)
+        except summarizer.NoApiKeyError as e:
+            msg = f"⚠️ {e}"
+            parts.append(msg)
+            yield _sse(msg)
+        except Exception as e:  # noqa: BLE001
+            msg = f"⚠️ 生成失败：{e}"
+            parts.append(msg)
+            yield _sse(msg)
+        answer = "".join(parts)
+        db.add_message(board_id, session_id, "assistant", answer)
+        yield "data: [DONE]\n\n"
+
+    return StreamingResponse(gen(), media_type="text/event-stream")
+
+
+# ---------------- 笔记本（全局，跨板块） ----------------
+
+@app.get("/api/notes")
+async def api_notes() -> list[dict]:
+    return db.list_notes()
+
+
+@app.post("/api/notes")
+async def api_create_note(body: NoteIn) -> dict:
+    note_id = db.create_note((body.content or "").strip())
+    note = db.get_note(note_id)
+    return {"ok": True, **note}
+
+
+@app.patch("/api/notes/{note_id}")
+async def api_update_note(note_id: int, body: NoteIn) -> dict:
+    if not db.get_note(note_id):
+        raise HTTPException(404, "笔记不存在")
+    db.update_note(note_id, body.content or "")
+    return {"ok": True}
+
+
+@app.delete("/api/notes/{note_id}")
+async def api_delete_note(note_id: int) -> dict:
+    if not db.get_note(note_id):
+        raise HTTPException(404, "笔记不存在")
+    db.delete_note(note_id)
+    return {"ok": True}
+
+
+# ---------------- 板块搜索要求（用户自定义） ----------------
+
+@app.get("/api/{board_id}/search-req")
+async def api_get_search_req(board_id: str) -> dict:
+    _check_board(board_id)
+    return {"board_id": board_id, "requirement": db.get_search_req(board_id)}
+
+
+@app.put("/api/{board_id}/search-req")
+async def api_set_search_req(board_id: str, body: SearchReqIn) -> dict:
+    _check_board(board_id)
+    db.set_search_req(board_id, (body.requirement or "").strip())
+    return {"ok": True}
+
+
+# ---------------- 前端静态托管 ----------------
+
+@app.get("/")
+async def index():
+    return FileResponse(str(config.FRONTEND_DIR / "index.html"))
+
+
+app.mount("/static", StaticFiles(directory=str(config.FRONTEND_DIR)), name="static")
