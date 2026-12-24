@@ -11,7 +11,7 @@
   <script src="https://unpkg.com/autosize@6.0.1/dist/autosize.min.js"></script>
   <!-- split.js：笔记栏与内容区可拖拽分栏（nathancahill/Split.js，MIT） -->
   <script src="https://unpkg.com/split.js@1.6.5/dist/split.min.js"></script>
-  <link rel="stylesheet" href="/static/style.css?v=27" />
+  <link rel="stylesheet" href="/static/style.css?v=28" />
 </head>
 <body>
   <div id="app" v-cloak>
@@ -399,10 +399,13 @@
           <div class="market-indicators">
             <div v-for="it in marketIndicators" :key="it.key" class="mi-card">
               <template v-if="it.ok">
-                <div class="mi-name">{{ it.name }}</div>
+                <div class="mi-name">{{ it.name }} <span class="mi-region">{{ it.key.startsWith('us_') ? '美国' : '中国' }}</span></div>
                 <div class="mi-val">{{ it.summary.latest }}
                   <span class="mi-chg" :class="it.summary.change_pct >= 0 ? 'up' : 'down'">{{ it.summary.change_pct >= 0 ? '+' : '' }}{{ it.summary.change_pct }}%</span>
                 </div>
+                <svg v-if="it.values && it.values.length > 1" class="mi-chart" viewBox="0 0 200 60" preserveAspectRatio="none">
+                  <polyline :points="linePoints(it.values)" fill="none" stroke="#3ddc97" stroke-width="2" vector-effect="non-scaling-stroke" />
+                </svg>
                 <div class="mi-sub">区间 {{ it.summary.min }} ~ {{ it.summary.max }} · {{ it.dates.length }} 期</div>
               </template>
               <template v-else>
@@ -423,6 +426,9 @@
           <div v-if="stockData" class="stock-result">
             <template v-if="stockData.ok">
               <div class="stock-head">{{ stockData.code }} · 最新 {{ stockData.latest.close }}（{{ stockData.latest.trend }}）</div>
+              <div v-if="stockData.signals && stockData.signals.length" class="stock-signals">
+                <span v-for="s in stockData.signals" :key="s.type" class="signal" :class="'sig-' + s.level">{{ s.label }}</span>
+              </div>
               <div class="stock-grid">
                 <div class="stock-metric"><span>MA5</span>{{ stockData.latest.ma5 }}</div>
                 <div class="stock-metric"><span>MA20</span>{{ stockData.latest.ma20 }}</div>
@@ -431,6 +437,9 @@
                 <div class="stock-metric"><span>20日波动率</span>{{ stockData.latest.volatility20 }}%</div>
                 <div class="stock-metric"><span>趋势斜率</span>{{ stockData.latest.slope }}</div>
               </div>
+              <svg v-if="stockData.close && stockData.close.length > 1" class="stock-chart" viewBox="0 0 600 160" preserveAspectRatio="none">
+                <polyline :points="linePoints(stockData.close, 600, 160)" fill="none" stroke="#5b8def" stroke-width="1.5" vector-effect="non-scaling-stroke" />
+              </svg>
               <div class="stock-src">数据源：{{ stockData.source }}</div>
             </template>
             <template v-else>
@@ -921,6 +930,6 @@
       </div>
     </div>
   </div>
-  <script src="/static/app.js?v=24"></script>
+  <script src="/static/app.js?v=25"></script>
 </body>
 </html>

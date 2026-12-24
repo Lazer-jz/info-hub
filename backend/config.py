@@ -29,6 +29,7 @@ DEEPSEEK_BASE_URL = os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com").s
 DEEPSEEK_MODEL = os.getenv("DEEPSEEK_MODEL", "deepseek-chat").strip()
 DEEPSEEK_REASONER_MODEL = os.getenv("DEEPSEEK_REASONER_MODEL", "deepseek-reasoner").strip()
 GITHUB_TOKEN = os.getenv("GITHUB_TOKEN", "").strip()
+FRED_API_KEY = os.getenv("FRED_API_KEY", "").strip()
 PORT = int(os.getenv("PORT", "18760"))
 
 # 每日 token 硬预算（0=不限制）；超限后所有 LLM 调用停止，避免误烧钱

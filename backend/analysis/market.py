@@ -50,12 +50,84 @@ _MACRO_SPEC = {
 }
 
 
+# 美国宏观指标（FRED，权威源：美联储 / 劳工统计局 / BEA）
+_FRED_SERIES = {
+    "us_gdp": {"id": "GDPC1", "name": "美国实际 GDP 同比(%)", "mode": "yoy", "lag": 4},
+    "us_cpi": {"id": "CPIAUCSL", "name": "美国 CPI 同比(%)", "mode": "yoy", "lag": 12},
+    "us_unemployment": {"id": "UNRATE", "name": "美国失业率(%)", "mode": "raw", "lag": 0},
+    "us_ffr": {"id": "FEDFUNDS", "name": "美国联邦基金利率(%)", "mode": "raw", "lag": 0},
+}
+
+
+def _yoy(values: list[float], lag: int) -> list[float]:
+    """同比增速（%，滞后 lag 期）。"""
+    out: list[float] = [0.0] * len(values)
+    for i in range(lag, len(values)):
+        base = values[i - lag]
+        out[i] = (values[i] - base) / abs(base) * 100 if base not in (0, None) else 0.0
+    return out
+
+
+def fetch_fred(series_key: str) -> dict:
+    """抓取美国权威宏观指标（FRED API，需 FRED_API_KEY）。"""
+    spec = _FRED_SERIES.get(series_key)
+    if not spec:
+        return {"ok": False, "note": f"未知指标：{series_key}"}
+    cache_key = f"fred:{series_key}"
+    cached = _cached(cache_key)
+    if cached is not None:
+        return cached
+    if not config.FRED_API_KEY:
+        return {"ok": False, "note": "未配置 FRED_API_KEY（免费注册 fred.stlouisfed.org）"}
+    if not config.MARKET_DATA_ENABLED:
+        return {"ok": False, "note": "市场数据功能未启用"}
+    import httpx
+    url = "https://api.stlouisfed.org/fred/series/observations"
+    params = {"series_id": spec["id"], "api_key": config.FRED_API_KEY,
+              "file_type": "json", "limit": "120"}
+    try:
+        resp = httpx.get(url, params=params, timeout=30)
+        resp.raise_for_status()
+        data = resp.json()
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "note": f"FRED 调用失败：{e}"}
+    obs = data.get("observations", [])
+    dates: list[str] = []
+    raw: list[float] = []
+    for o in obs:
+        v = o.get("value")
+        if v and v != ".":
+            try:
+                dates.append(str(o["date"]))
+                raw.append(float(v))
+            except (ValueError, TypeError):
+                continue
+    if not raw:
+        return {"ok": False, "note": "FRED 数据为空"}
+    if spec["mode"] == "yoy":
+        values = _yoy(raw, spec["lag"])[spec["lag"]:]
+        dates = dates[spec["lag"]:]
+    else:
+        values = raw
+    result = {
+        "ok": True, "key": series_key, "name": spec["name"],
+        "dates": dates, "values": values, "summary": ind.summarize(values),
+        "source": "美联储 / 美国劳工统计局 / BEA（经 FRED 聚合）",
+    }
+    _set_cache(cache_key, result)
+    return result
+
+
 def list_indicators() -> list[dict]:
-    return [{"key": k, "name": v[1]} for k, v in _MACRO_SPEC.items()]
+    out = [{"key": k, "name": v[1], "region": "中国"} for k, v in _MACRO_SPEC.items()]
+    out += [{"key": k, "name": v["name"], "region": "美国"} for k, v in _FRED_SERIES.items()]
+    return out
 
 
 def fetch_macro(indicator_key: str) -> dict:
     """抓取权威宏观指标序列。返回 {ok, key, name, dates, values, summary, source, note?}。"""
+    if indicator_key in _FRED_SERIES:
+        return fetch_fred(indicator_key)
     spec = _MACRO_SPEC.get(indicator_key)
     if not spec:
         return {"ok": False, "note": f"未知指标：{indicator_key}"}
@@ -136,6 +208,31 @@ def _analyze_stock(code: str, dates: list[str], close: list[float], adjust: str)
     m5, m20 = ma5[-1], ma20[-1]
     trend = "上行" if (m5 is not None and m20 is not None and m5 > m20) else "下行/震荡"
 
+    # 技术信号：均线交叉 + 超买超卖 + MACD 金叉/死叉（确定性判定）
+    signals: list[dict] = []
+    rsi_last = rsi14[-1]
+    if rsi_last is not None:
+        if rsi_last >= 70:
+            signals.append({"type": "overbought", "label": "超买（RSI≥70）", "level": "risk"})
+        elif rsi_last <= 30:
+            signals.append({"type": "oversold", "label": "超卖（RSI≤30）", "level": "opportunity"})
+    for i in range(max(1, len(close) - 3), len(close)):
+        if (ma5[i] is not None and ma20[i] is not None and
+                ma5[i - 1] is not None and ma20[i - 1] is not None):
+            if ma5[i - 1] <= ma20[i - 1] and ma5[i] > ma20[i]:
+                signals.append({"type": "golden_cross", "label": "金叉（MA5 上穿 MA20）", "level": "bullish"})
+            elif ma5[i - 1] >= ma20[i - 1] and ma5[i] < ma20[i]:
+                signals.append({"type": "death_cross", "label": "死叉（MA5 下穿 MA20）", "level": "bearish"})
+    for i in range(max(1, len(close) - 3), len(close)):
+        if (macd_line[i] is not None and macd_signal[i] is not None and
+                macd_line[i - 1] is not None and macd_signal[i - 1] is not None):
+            if macd_line[i - 1] <= macd_signal[i - 1] and macd_line[i] > macd_signal[i]:
+                signals.append({"type": "macd_golden", "label": "MACD 金叉", "level": "bullish"})
+            elif macd_line[i - 1] >= macd_signal[i - 1] and macd_line[i] < macd_signal[i]:
+                signals.append({"type": "macd_death", "label": "MACD 死叉", "level": "bearish"})
+    seen = set()
+    unique_signals = [s for s in signals if not (s["type"] in seen or seen.add(s["type"]))]
+
     return {
         "ok": True, "code": code, "adjust": adjust,
         "dates": dates, "close": close,
@@ -156,5 +253,6 @@ def _analyze_stock(code: str, dates: list[str], close: list[float], adjust: str)
             "trend": trend,
             "slope": round(slope, 4) if slope is not None else None,
         },
+        "signals": unique_signals,
         "source": "东方财富（经 AKShare 聚合）",
     }

@@ -2571,6 +2571,18 @@ createApp({
       loadMarket();
     }
 
+    function linePoints(values, w = 200, h = 60) {
+      const xs = (values || []).filter(v => v !== null && v !== undefined && !isNaN(v));
+      if (xs.length < 2) return '';
+      const min = Math.min(...xs), max = Math.max(...xs);
+      const range = (max - min) || 1;
+      return xs.map((v, i) => {
+        const x = (i / (xs.length - 1)) * w;
+        const y = h - ((v - min) / range) * (h - 4) - 2;
+        return x.toFixed(1) + ',' + y.toFixed(1);
+      }).join(' ');
+    }
+
     async function send() {
       const q = question.value.trim();
       if (!q || streaming.value) return;
@@ -2859,6 +2871,7 @@ createApp({
       moreOpen, digestMode, expandedArticles, toggleArticle, globalQuery, globalResults, globalBusy, globalSearched, runGlobalSearch, openGlobalSearch,
       indicators, setIndicator, githubRank, githubLang, githubLangs, displayedArticles, bioSearch, relatedBios, politicsTimeline, politicsTimelineGroups,
       marketEnabled, marketIndicators, stockCode, stockData, marketBusy, marketMsg, loadMarket, analyzeStock, openMarket,
+      linePoints,
       pendingDelete, deletingSession, sessionMsg,
       notes, noteOpen, activeNoteId, noteContent, noteSaveState, noteEditor, contentArea,
       toggleNotes, newNote, openNote, onNoteInput, deleteNote, noteTitle, fmtNoteTime, noteSaveLabel, noteSaveClass,

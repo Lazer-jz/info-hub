@@ -1212,3 +1212,12 @@ a.rk-model-name:hover .rk-model-ext { color: var(--primary-2); }
 .stock-metric span { font-size: 11px; font-weight: 600; color: var(--muted); }
 .stock-src { margin-top: 12px; font-size: 11px; color: var(--faint); }
 .stock-note { font-size: 13px; color: var(--faint); }
+.mi-region { font-size: 10px; color: var(--faint); background: var(--panel3); border: 1px solid var(--border); padding: 0 6px; border-radius: 999px; margin-left: 6px; }
+.mi-chart { width: 100%; height: 56px; margin-top: 8px; display: block; }
+.stock-signals { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.signal { font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; border: 1px solid; }
+.sig-bullish { color: #16a34a; background: rgba(22,163,74,.12); border-color: rgba(22,163,74,.35); }
+.sig-bearish { color: #dc2626; background: rgba(220,38,38,.12); border-color: rgba(220,38,38,.35); }
+.sig-risk { color: #d97706; background: rgba(217,119,6,.12); border-color: rgba(217,119,6,.35); }
+.sig-opportunity { color: #16a34a; background: rgba(22,163,74,.12); border-color: rgba(22,163,74,.35); }
+.stock-chart { width: 100%; height: 160px; margin-top: 14px; display: block; }
