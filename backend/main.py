@@ -693,9 +693,22 @@ async def api_set_search_req(board_id: str, body: SearchReqIn) -> dict:
 
 # ---------------- 前端静态托管 ----------------
 
+
+class NoCacheStaticFiles(StaticFiles):
+    """静态文件强制不缓存：前端改动后浏览器无需强刷即拿到最新版。"""
+
+    async def get_response(self, path: str, scope):
+        response = await super().get_response(path, scope)
+        response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+        return response
+
+
 @app.get("/")
 async def index():
-    return FileResponse(str(config.FRONTEND_DIR / "index.html"))
+    return FileResponse(
+        str(config.FRONTEND_DIR / "index.html"),
+        headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
+    )
 
 
-app.mount("/static", StaticFiles(directory=str(config.FRONTEND_DIR)), name="static")
+app.mount("/static", NoCacheStaticFiles(directory=str(config.FRONTEND_DIR)), name="static")
