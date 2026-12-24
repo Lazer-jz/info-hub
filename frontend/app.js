@@ -1868,10 +1868,12 @@ createApp({
     const activeSession = ref('');
     const messages = ref([]);
     const question = ref('');
-    const streaming = ref(false);
-    const streamText = ref('');
-    const webSearch = ref(true);
-    const msgBox = ref(null);
+      const streaming = ref(false);
+      const streamText = ref('');
+      const webSearch = ref(true);
+      const deepResearch = ref(false);
+      const deepAnalysis = ref(false);
+      const msgBox = ref(null);
     const pendingDelete = ref(null);
     const deletingSession = ref(false);
     const sessionMsg = ref('');
@@ -2276,9 +2278,138 @@ createApp({
       nextTick(() => { if (msgBox.value) msgBox.value.scrollTop = msgBox.value.scrollHeight; });
     }
 
+    async function sendDeepResearch(q) {
+      streaming.value = true;
+      streamText.value = '🧭 规划问题…';
+      scrollBottom();
+      try {
+        const resp = await fetch(`/api/${current.value}/deep-research`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ question: q }),
+        });
+        if (!resp.ok) throw new Error(resp.statusText);
+        const reader = resp.body.getReader();
+        const decoder = new TextDecoder('utf-8');
+        const stage = { planner: '🧭 拆分问题…', researcher: '🔍 并行研究…', editor: '✍️ 综合成文…' };
+        let buf = '';
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buf += decoder.decode(value, { stream: true });
+          let idx;
+          while ((idx = buf.indexOf('\n\n')) >= 0) {
+            const chunk = buf.slice(0, idx);
+            buf = buf.slice(idx + 2);
+            for (const line of chunk.split('\n')) {
+              if (!line.startsWith('data:')) continue;
+              const data = line.slice(5).trim();
+              if (data === '[DONE]') continue;
+              let ev = null;
+              try { ev = JSON.parse(data); } catch (_) { continue; }
+              if (!ev || !ev.event) continue;
+              const a = ev.agent;
+              const p = ev.payload || {};
+              if (ev.event === 'agent.start') {
+                streamText.value = stage[a] || ('⚙️ ' + (a || '') + '…');
+              } else if (ev.event === 'agent.result') {
+                if (a === 'planner') streamText.value = `🧭 已拆分 ${p.subtasks || 0} 个子问题，开始并行研究…`;
+                else if (a === 'researcher') streamText.value = '🔍 研究完成，正在综合成文…';
+                else if (a === 'editor' && p.report) streamText.value = p.report;
+              } else if (ev.event === 'run.complete') {
+                if (ev.report) streamText.value = ev.report;
+              } else if (ev.event === 'agent.error') {
+                streamText.value = '⚠️ ' + (ev.message || '深度研究失败');
+              } else if (ev.event === 'budget.warn') {
+                streamText.value = '⚠️ ' + (ev.message || '已超出预算');
+              }
+              scrollBottom();
+            }
+          }
+        }
+        messages.value.push({ role: 'assistant', content: streamText.value || '（无输出）' });
+      } catch (e) {
+        messages.value.push({ role: 'assistant', content: '⚠️ 深度研究失败：' + e.message });
+      } finally {
+        streaming.value = false;
+        streamText.value = '';
+        scrollBottom();
+      }
+    }
+
+    async function sendDeepAnalysis(q) {
+      streaming.value = true;
+      streamText.value = '🌳 搭建问题树…';
+      scrollBottom();
+      try {
+        const resp = await fetch(`/api/${current.value}/deep-analysis`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ question: q }),
+        });
+        if (!resp.ok) throw new Error(resp.statusText);
+        const reader = resp.body.getReader();
+        const decoder = new TextDecoder('utf-8');
+        const stage = { structure: '🌳 搭建问题树…', researcher: '🔍 分支研究…', domain: '🎭 多视角洞察…', hypothesis: '🧪 检验假设…', editor: '✍️ 综合成文…' };
+        let buf = '';
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buf += decoder.decode(value, { stream: true });
+          let idx;
+          while ((idx = buf.indexOf('\n\n')) >= 0) {
+            const chunk = buf.slice(0, idx);
+            buf = buf.slice(idx + 2);
+            for (const line of chunk.split('\n')) {
+              if (!line.startsWith('data:')) continue;
+              const data = line.slice(5).trim();
+              if (data === '[DONE]') continue;
+              let ev = null;
+              try { ev = JSON.parse(data); } catch (_) { continue; }
+              if (!ev || !ev.event) continue;
+              const a = ev.agent;
+              const p = ev.payload || {};
+              if (ev.event === 'agent.start') {
+                streamText.value = stage[a] || ('⚙️ ' + (a || '') + '…');
+              } else if (ev.event === 'agent.result') {
+                if (a === 'editor' && p.report) streamText.value = p.report;
+                else streamText.value = '✅ ' + (a || '') + ' 完成';
+              } else if (ev.event === 'run.complete') {
+                if (ev.report) streamText.value = ev.report;
+              } else if (ev.event === 'agent.error') {
+                streamText.value = '⚠️ ' + (ev.message || '结构化分析失败');
+              } else if (ev.event === 'budget.warn') {
+                streamText.value = '⚠️ ' + (ev.message || '已超出预算');
+              }
+              scrollBottom();
+            }
+          }
+        }
+        messages.value.push({ role: 'assistant', content: streamText.value || '（无输出）' });
+      } catch (e) {
+        messages.value.push({ role: 'assistant', content: '⚠️ 结构化分析失败：' + e.message });
+      } finally {
+        streaming.value = false;
+        streamText.value = '';
+        scrollBottom();
+      }
+    }
+
     async function send() {
       const q = question.value.trim();
       if (!q || streaming.value) return;
+      if (deepAnalysis.value) {
+        messages.value.push({ role: 'user', content: q });
+        question.value = '';
+        await sendDeepAnalysis(q);
+        return;
+      }
+      if (deepResearch.value) {
+        messages.value.push({ role: 'user', content: q });
+        question.value = '';
+        await sendDeepResearch(q);
+        return;
+      }
       if (!activeSession.value) {
         try {
           await newSession();
@@ -2549,7 +2680,7 @@ createApp({
       worldTree, boardGroups, goHome, branchPath, nodeStyle, levelStyle,
       articles, digest, plainExplain, busyExplain, knowledge, busyKnowledge, openNoun, ranking, activeScenario, activeScenarioData, scenarioGroups, busyRanking, rankingMsg, activeMilestone, bioEra, bioCategory, activeBio,
       keyword, minImportance, sortOrder, busy, busyAll, msg,
-      sessions, activeSession, activeSessionTitle, messages, question, streaming, streamText, webSearch, msgBox,
+      sessions, activeSession, activeSessionTitle, messages, question, streaming, streamText, webSearch, deepResearch, deepAnalysis, msgBox,
       pendingDelete, deletingSession, sessionMsg,
       notes, noteOpen, activeNoteId, noteContent, noteSaveState, noteEditor, contentArea,
       toggleNotes, newNote, openNote, onNoteInput, deleteNote, noteTitle, fmtNoteTime, noteSaveLabel, noteSaveClass,

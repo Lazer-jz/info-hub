@@ -122,6 +122,73 @@ CREATE TABLE IF NOT EXISTS digest_confidence (
     detail     TEXT,
     created_at TEXT NOT NULL
 );
+
+-- 智能体军团：运行记录与中间产物（可审计、可回放）
+CREATE TABLE IF NOT EXISTS agent_runs (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    board_id    TEXT NOT NULL,
+    task        TEXT NOT NULL,
+    mode        TEXT NOT NULL,
+    status      TEXT NOT NULL,
+    tokens_used INTEGER DEFAULT 0,
+    created_at  TEXT NOT NULL,
+    finished_at TEXT
+);
+CREATE TABLE IF NOT EXISTS agent_artifacts (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id     INTEGER NOT NULL,
+    agent      TEXT NOT NULL,
+    seq        INTEGER NOT NULL,
+    input      TEXT NOT NULL,
+    output     TEXT,
+    status     TEXT NOT NULL,
+    tokens     INTEGER DEFAULT 0,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_agent_artifacts_run ON agent_artifacts(run_id, seq);
+
+-- 每日 token 用量（硬预算）
+CREATE TABLE IF NOT EXISTS token_usage (
+    day    TEXT PRIMARY KEY,
+    tokens INTEGER NOT NULL DEFAULT 0
+);
+
+-- 简报事实核查结果（每个板块保留最新一份，关联到生成时的简报 id）
+CREATE TABLE IF NOT EXISTS fact_checks (
+    board_id   TEXT PRIMARY KEY,
+    digest_id  INTEGER,
+    content    TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+-- 知识图谱（跨板块实体与关系，Graph 关联官；实体名全局唯一）
+CREATE TABLE IF NOT EXISTS entities (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    name       TEXT NOT NULL UNIQUE,
+    type       TEXT,
+    updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS relations (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    head       TEXT NOT NULL,
+    relation   TEXT NOT NULL,
+    tail       TEXT NOT NULL,
+    evidence   TEXT,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_relations_head ON relations(head);
+CREATE INDEX IF NOT EXISTS idx_relations_tail ON relations(tail);
+
+-- 长期记忆（主题跟踪 / 历史结论复用）
+CREATE TABLE IF NOT EXISTS memories (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    board_id   TEXT NOT NULL,
+    topic      TEXT NOT NULL,
+    content    TEXT NOT NULL,
+    tags       TEXT DEFAULT '[]',
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_memories_board ON memories(board_id);
 """
 
 # FTS5 虚拟表：优先 trigram（中文友好），失败则退回 unicode61
@@ -612,6 +679,178 @@ def set_search_req(board_id: str, requirement: str) -> None:
             (board_id, requirement, _now()),
         )
         conn.commit()
+
+
+# ---------------- 智能体军团与预算 ----------------
+
+def _today_key() -> str:
+    from zoneinfo import ZoneInfo
+    return datetime.now(ZoneInfo(config.APP_TIMEZONE)).strftime("%Y-%m-%d")
+
+
+def add_token_usage(n: int) -> int:
+    """累加今日 token 用量，返回今日总量。"""
+    day = _today_key()
+    with _write_lock, connect() as conn:
+        conn.execute(
+            "INSERT INTO token_usage(day, tokens) VALUES (?, ?) "
+            "ON CONFLICT(day) DO UPDATE SET tokens = tokens + excluded.tokens",
+            (day, n),
+        )
+        conn.commit()
+        row = conn.execute("SELECT tokens FROM token_usage WHERE day=?", (day,)).fetchone()
+    return int(row["tokens"]) if row else 0
+
+
+def tokens_used_today() -> int:
+    day = _today_key()
+    with read_conn() as conn:
+        row = conn.execute("SELECT tokens FROM token_usage WHERE day=?", (day,)).fetchone()
+    return int(row["tokens"]) if row else 0
+
+
+def create_agent_run(board_id: str, task: str, mode: str) -> int:
+    with _write_lock, connect() as conn:
+        cur = conn.execute(
+            "INSERT INTO agent_runs(board_id, task, mode, status, created_at) VALUES (?,?,?,?,?)",
+            (board_id, task, mode, "running", _now()),
+        )
+        conn.commit()
+        return cur.lastrowid
+
+
+def finish_agent_run(run_id: int, status: str, tokens_used: int) -> None:
+    with _write_lock, connect() as conn:
+        conn.execute(
+            "UPDATE agent_runs SET status=?, tokens_used=?, finished_at=? WHERE id=?",
+            (status, tokens_used, _now(), run_id),
+        )
+        conn.commit()
+
+
+def add_agent_artifact(run_id: int, agent: str, seq: int, input: str, output: str | None,
+                       status: str, tokens: int = 0) -> int:
+    with _write_lock, connect() as conn:
+        cur = conn.execute(
+            "INSERT INTO agent_artifacts(run_id, agent, seq, input, output, status, tokens, created_at) "
+            "VALUES (?,?,?,?,?,?,?,?)",
+            (run_id, agent, seq, input, output, status, tokens, _now()),
+        )
+        conn.commit()
+        return cur.lastrowid
+
+
+def save_fact_check(board_id: str, digest_id: int | None, content: str) -> None:
+    with _write_lock, connect() as conn:
+        conn.execute(
+            "INSERT INTO fact_checks(board_id, digest_id, content, created_at) VALUES (?,?,?,?) "
+            "ON CONFLICT(board_id) DO UPDATE SET digest_id=excluded.digest_id, "
+            "content=excluded.content, created_at=excluded.created_at",
+            (board_id, digest_id, content, _now()),
+        )
+        conn.commit()
+
+
+def latest_fact_check(board_id: str) -> dict | None:
+    with read_conn() as conn:
+        row = conn.execute("SELECT * FROM fact_checks WHERE board_id=?", (board_id,)).fetchone()
+    if not row:
+        return None
+    d = dict(row)
+    try:
+        d["content"] = json.loads(d.get("content") or "{}")
+    except (json.JSONDecodeError, TypeError):
+        d["content"] = {}
+    return d
+
+
+# ---------------- 知识图谱（实体/关系，跨板块） ----------------
+
+def upsert_entities(entities: list[dict]) -> int:
+    """实体全局唯一（按 name 去重），返回 upsert 数量。"""
+    n = 0
+    with _write_lock, connect() as conn:
+        for e in entities:
+            name = (e.get("name") or "").strip()
+            if not name:
+                continue
+            typ = (e.get("type") or "").strip() or None
+            conn.execute(
+                "INSERT INTO entities(name, type, updated_at) VALUES (?,?,?) "
+                "ON CONFLICT(name) DO UPDATE SET type=excluded.type, updated_at=excluded.updated_at",
+                (name, typ, _now()),
+            )
+            n += 1
+        conn.commit()
+    return n
+
+
+def add_relations(relations: list[dict], evidence: str = "") -> int:
+    """插入关系（完全相同的三元组去重），返回新增数量。"""
+    n = 0
+    with _write_lock, connect() as conn:
+        for r in relations:
+            head = (r.get("head") or "").strip()
+            tail = (r.get("tail") or "").strip()
+            rel = (r.get("relation") or "").strip()
+            if not head or not tail or not rel:
+                continue
+            dup = conn.execute(
+                "SELECT 1 FROM relations WHERE head=? AND relation=? AND tail=? LIMIT 1",
+                (head, rel, tail),
+            ).fetchone()
+            if dup:
+                continue
+            conn.execute(
+                "INSERT INTO relations(head, relation, tail, evidence, updated_at) VALUES (?,?,?,?,?)",
+                (head, rel, tail, evidence, _now()),
+            )
+            n += 1
+        conn.commit()
+    return n
+
+
+def list_entity_names() -> list[str]:
+    with read_conn() as conn:
+        rows = conn.execute("SELECT name FROM entities ORDER BY name").fetchall()
+    return [r["name"] for r in rows]
+
+
+def relations_for_entities(names: list[str]) -> list[dict]:
+    """返回与给定实体（head 或 tail）相关的所有关系。"""
+    names = list(dict.fromkeys(n for n in names if n))
+    if not names:
+        return []
+    ph = ",".join("?" * len(names))
+    with read_conn() as conn:
+        rows = conn.execute(
+            f"SELECT head, relation, tail, evidence FROM relations WHERE head IN ({ph}) OR tail IN ({ph})",
+            (*names, *names),
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+# ---------------- 长期记忆 ----------------
+
+def save_memory(board_id: str, topic: str, content: str, tags: list[str] | None = None) -> int:
+    with _write_lock, connect() as conn:
+        cur = conn.execute(
+            "INSERT INTO memories(board_id, topic, content, tags, created_at) VALUES (?,?,?,?,?)",
+            (board_id, topic, content, json.dumps(tags or [], ensure_ascii=False), _now()),
+        )
+        conn.commit()
+        return cur.lastrowid
+
+
+def list_memories(board_id: str | None = None, limit: int = 200) -> list[dict]:
+    with read_conn() as conn:
+        if board_id:
+            rows = conn.execute(
+                "SELECT * FROM memories WHERE board_id=? ORDER BY id DESC LIMIT ?", (board_id, limit)
+            ).fetchall()
+        else:
+            rows = conn.execute("SELECT * FROM memories ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+    return [dict(r) for r in rows]
 
 
 # ---------------- 统计 ----------------

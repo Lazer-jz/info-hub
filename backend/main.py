@@ -17,6 +17,8 @@ from pydantic import BaseModel
 
 from . import ai_ranking, config, db, scheduler, summarizer
 from .fetchers import sources as source_fetchers
+from .agents import research, analysis, graph, quant
+from .agents.core import BudgetExceeded, NoApiKeyError
 
 logging.basicConfig(
     level=logging.INFO,
@@ -61,11 +63,29 @@ class SearchReqIn(BaseModel):
     requirement: str = ""
 
 
+class DeepResearchIn(BaseModel):
+    question: str
+
+
+class CalcIn(BaseModel):
+    task: str
+    data: str = ""
+
+
+class ChartIn(BaseModel):
+    data: str
+
+
 # ---------------- 通用 ----------------
 
 def _check_board(board_id: str) -> None:
     if board_id not in config.BOARD_MAP:
         raise HTTPException(404, "未知板块")
+
+
+def _sse(text: Any) -> str:
+    """SSE 事件：JSON 编码保留空格与换行，避免 SSE 行协议截断排版。"""
+    return f"data: {json.dumps(text, ensure_ascii=False)}\n\n"
 
 
 @app.get("/api/status")
@@ -118,6 +138,9 @@ async def api_digest(board_id: str) -> dict[str, Any]:
     # 附带简报置信度（来源可信度 × 材料充分性，本地计算，零 token）
     conf = db.latest_digest_confidence(board_id)
     digest["confidence"] = conf or None
+    # 附带事实核查结果（若与当前简报版本一致）
+    fc = db.latest_fact_check(board_id)
+    digest["factcheck"] = fc["content"] if fc and fc.get("digest_id") == digest["id"] else None
     return digest
 
 
@@ -222,6 +245,103 @@ async def api_refresh_all() -> list[dict[str, Any]]:
     return list(returns)
 
 
+# ---------------- 深度研究（多智能体 Plan-Execute-Synthesize） ----------------
+
+@app.post("/api/{board_id}/deep-research")
+async def api_deep_research(board_id: str, body: DeepResearchIn) -> StreamingResponse:
+    _check_board(board_id)
+    question = (body.question or "").strip()
+    if not question:
+        raise HTTPException(400, "问题不能为空")
+    run_id = db.create_agent_run(board_id, "deep_research", "plan_execute")
+
+    async def gen():
+        status = "done"
+        try:
+            async for ev in research.deep_research(board_id, question, run_id=run_id):
+                yield _sse(ev)
+        except NoApiKeyError as e:
+            status = "failed"
+            yield _sse({"event": "agent.error", "message": f"⚠️ {e}"})
+        except BudgetExceeded as e:
+            status = "failed"
+            yield _sse({"event": "budget.warn", "message": str(e)})
+        except Exception as e:  # noqa: BLE001
+            status = "failed"
+            yield _sse({"event": "agent.error", "message": f"⚠️ 生成失败：{e}"})
+        finally:
+            try:
+                db.finish_agent_run(run_id, status, 0)
+            except Exception:  # noqa: BLE001
+                pass
+        yield "data: [DONE]\n\n"
+
+    return StreamingResponse(gen(), media_type="text/event-stream")
+
+
+# ---------------- 结构化分析（麦肯锡式：问题树/MECE/假设检验） ----------------
+
+@app.post("/api/{board_id}/deep-analysis")
+async def api_deep_analysis(board_id: str, body: DeepResearchIn) -> StreamingResponse:
+    _check_board(board_id)
+    question = (body.question or "").strip()
+    if not question:
+        raise HTTPException(400, "问题不能为空")
+    run_id = db.create_agent_run(board_id, "deep_analysis", "analysis")
+
+    async def gen():
+        status = "done"
+        try:
+            async for ev in analysis.deep_analysis(board_id, question, run_id=run_id):
+                yield _sse(ev)
+        except NoApiKeyError as e:
+            status = "failed"
+            yield _sse({"event": "agent.error", "message": f"⚠️ {e}"})
+        except BudgetExceeded as e:
+            status = "failed"
+            yield _sse({"event": "budget.warn", "message": str(e)})
+        except Exception as e:  # noqa: BLE001
+            status = "failed"
+            yield _sse({"event": "agent.error", "message": f"⚠️ 生成失败：{e}"})
+        finally:
+            try:
+                db.finish_agent_run(run_id, status, 0)
+            except Exception:  # noqa: BLE001
+                pass
+        yield "data: [DONE]\n\n"
+
+    return StreamingResponse(gen(), media_type="text/event-stream")
+
+
+# ---------------- 知识图谱（Graph 关联官） ----------------
+
+@app.get("/api/{board_id}/graph")
+async def api_graph(board_id: str, entity: str = Query(""), hops: int = Query(1, ge=1, le=3)):
+    _check_board(board_id)
+    entity = (entity or "").strip()
+    if not entity:
+        return {"entities": db.list_entity_names()[:200], "relations": []}
+    return graph.query_entity(entity, max_hops=hops)
+
+
+# ---------------- 确定性计算与图表（Quant / Visualizer） ----------------
+
+@app.post("/api/{board_id}/calc")
+async def api_calc(board_id: str, body: CalcIn):
+    _check_board(board_id)
+    if not (body.task or "").strip():
+        raise HTTPException(400, "任务不能为空")
+    return await quant.quant_calc(body.task.strip(), body.data or "")
+
+
+@app.post("/api/{board_id}/chart")
+async def api_chart(board_id: str, body: ChartIn):
+    _check_board(board_id)
+    if not (body.data or "").strip():
+        raise HTTPException(400, "数据不能为空")
+    return await quant.visualize(body.data)
+
+
 # ---------------- 会话（强隔离） ----------------
 
 @app.get("/api/{board_id}/sessions")
@@ -290,10 +410,6 @@ async def api_chat(board_id: str, session_id: str, body: ChatIn) -> StreamingRes
         if sess and title and (not sess.get("title") or str(sess["title"]).startswith("新对话")):
             db.rename_session(board_id, session_id, title)
     db.add_message(board_id, session_id, "user", question)
-
-    def _sse(text: str) -> str:
-        # JSON 编码保留增量里的空格与换行，避免 SSE 行协议截断排版
-        return f"data: {json.dumps(text, ensure_ascii=False)}\n\n"
 
     async def gen():
         parts: list[str] = []

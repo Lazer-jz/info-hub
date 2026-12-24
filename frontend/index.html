@@ -699,6 +699,20 @@
                   </button>
                 </div>
                 <div class="composer-bar">
+                  <button class="web-toggle" :class="{ on: deepAnalysis }" role="switch"
+                          :aria-checked="deepAnalysis ? 'true' : 'false'"
+                          @click="deepAnalysis = !deepAnalysis; deepResearch = false" :title="deepAnalysis ? '结构化分析：问题树/MECE/假设检验 → 咨询报告' : '普通对话'">
+                    <span v-html="icon('git-branch', 13)"></span>
+                    结构化分析
+                    <span class="web-toggle-dot"></span>
+                  </button>
+                  <button class="web-toggle" :class="{ on: deepResearch }" role="switch"
+                          :aria-checked="deepResearch ? 'true' : 'false'"
+                          @click="deepResearch = !deepResearch; deepAnalysis = false" :title="deepResearch ? '深度研究：多智能体规划→并行研究→综合成文' : '普通对话'">
+                    <span v-html="icon('sparkles', 13)"></span>
+                    深度研究
+                    <span class="web-toggle-dot"></span>
+                  </button>
                   <button class="web-toggle" :class="{ on: webSearch }" role="switch"
                           :aria-checked="webSearch ? 'true' : 'false'"
                           @click="webSearch = !webSearch" :title="webSearch ? '已开启联网搜索，点按关闭' : '已关闭联网搜索，点按开启'">
@@ -706,7 +720,7 @@
                     联网搜索
                     <span class="web-toggle-dot"></span>
                   </button>
-                  <span class="composer-hint">开启后可补充板块之外的最新网页信息（来源标注 [W#]）</span>
+                  <span class="composer-hint">{{ deepAnalysis ? '麦肯锡式结构化分析：问题树(MECE) → 分支研究 → 假设检验 → 咨询报告' : (deepResearch ? '多智能体深度研究：规划 → 并行研究 → 综合成文（含来源引用）' : '开启后可补充板块之外的最新网页信息（来源标注 [W#]）') }}</span>
                 </div>
               </div>
             </div>

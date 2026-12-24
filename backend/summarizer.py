@@ -16,49 +16,21 @@ from typing import Any, AsyncIterator
 import httpx
 
 from . import ai_ranking, config, db, prefilter, retrieval, source_credibility, websearch
+from .agents.core import LLMClient, NoApiKeyError
+from .agents.graph import extract_graph
 
 log = logging.getLogger("summarizer")
 
-
-class NoApiKeyError(Exception):
-    pass
-
-
-def _headers() -> dict[str, str]:
-    if not config.DEEPSEEK_API_KEY:
-        raise NoApiKeyError("未配置 DEEPSEEK_API_KEY，请复制 .env.example 为 .env 并填入密钥")
-    return {
-        "Authorization": f"Bearer {config.DEEPSEEK_API_KEY}",
-        "Content-Type": "application/json",
-    }
-
-
-def _url() -> str:
-    return config.DEEPSEEK_BASE_URL.rstrip("/") + "/chat/completions"
+_llm = LLMClient()
 
 
 async def _chat(messages: list[dict], model: str = None, temperature: float = 0.3,
                 max_tokens: int = 1500, json_mode: bool = False,
                 thinking: str = "disabled", reasoning_effort: str = None) -> str:
-    payload: dict[str, Any] = {
-        "model": model or config.DEEPSEEK_MODEL,
-        "messages": messages,
-        "temperature": temperature,
-        "max_tokens": max_tokens,
-        "stream": False,
-    }
-    # deepseek-flash 默认开启思考模式；日常摘要/解读/对话用非思考（更快更省），
-    # 简报用思考模式（深度分析）。思考模式下 temperature 不生效（API 自动忽略）。
-    payload["thinking"] = {"type": thinking}
-    if reasoning_effort:
-        payload["reasoning_effort"] = reasoning_effort
-    if json_mode:
-        payload["response_format"] = {"type": "json_object"}
-    async with httpx.AsyncClient(timeout=180) as client:
-        resp = await client.post(_url(), headers=_headers(), json=payload)
-        resp.raise_for_status()
-        data = resp.json()
-    return (data["choices"][0]["message"].get("content") or "").strip()
+    """统一走 LLMClient：记账 + JSON 模式 + 每日 token 预算。"""
+    return await _llm.chat(messages, model=model, temperature=temperature,
+                           max_tokens=max_tokens, json_mode=json_mode,
+                           thinking=thinking, reasoning_effort=reasoning_effort)
 
 
 # ---------- 单条摘要与评分 ----------
@@ -143,7 +115,14 @@ async def summarize_board(board_id: str, limit: int = 40) -> dict:
     if digest:
         # 简报生成成功后自动生成小白解读（失败不影响主流程）
         explained = bool(await generate_plain_explain(board_id))
-    return {"board_id": board_id, "scored": scored, "digest_id": digest, "explained": explained}
+    # 知识图谱抽取（Graph 关联官，失败不影响主流程）
+    graph_relations = 0
+    try:
+        graph_relations = await extract_graph(board_id, articles, llm=_llm)
+    except Exception as e:  # noqa: BLE001
+        log.warning("图谱抽取失败 %s: %s", board_id, e)
+    return {"board_id": board_id, "scored": scored, "digest_id": digest,
+            "explained": explained, "graph_relations": graph_relations}
 
 
 # ---------- 板块简报 ----------
@@ -186,7 +165,7 @@ async def generate_digest(board_id: str) -> int | None:
         # 简报用思考模式（深度分析）；若正文为空（思考耗尽 token），改用非思考模式兜底。
         content = await _chat(messages, model=config.DEEPSEEK_REASONER_MODEL,
                               temperature=0.2, max_tokens=8000,
-                              thinking="enabled", reasoning_effort="low")
+                              thinking="enabled")
         if not content:
             log.warning("思考模式返回空正文，改用非思考模式重试简报 %s", board_id)
             content = await _chat(messages, model=config.DEEPSEEK_MODEL,
@@ -201,10 +180,46 @@ async def generate_digest(board_id: str) -> int | None:
             db.save_digest_confidence(board_id, digest_id, conf["score"], conf["level"], conf)
         except Exception as e:  # noqa: BLE001
             log.warning("计算简报置信度失败 %s: %s", board_id, e)
+        # 事实核查：对「核心要点」逐条找依据，结果存 fact_checks（失败不影响简报）
+        try:
+            await fact_check_digest(board_id, digest_id, content, articles)
+        except Exception as e:  # noqa: BLE001
+            log.warning("事实核查失败 %s: %s", board_id, e)
         return digest_id
     except Exception as e:  # noqa: BLE001
         log.error("生成简报失败 %s: %s", board_id, e)
         return None
+
+
+def _extract_claims(content: str, max_claims: int = 5) -> list[dict]:
+    """从简报「一、核心要点」区块抽取若干条声明，供事实核查使用。"""
+    m = re.search(r"##\s*一、核心要点\s*\n(.*?)(?=\n##\s*二|\Z)", content or "", re.S)
+    block = m.group(1) if m else (content or "")
+    items = re.findall(r"^\s*(?:\d+[.、)]|[-*])\s*(.+)$", block, re.M)
+    if not items:
+        items = [s.strip() for s in re.split(r"[。\n]", block) if s.strip()][:max_claims]
+    return [{"id": f"c{i}", "text": t.strip()} for i, t in enumerate(items[:max_claims], 1)]
+
+
+async def fact_check_digest(board_id: str, digest_id: int, content: str, articles: list[dict]) -> None:
+    """对简报核心要点做事实核查并入库（无声明/无材料/未开启则跳过）。"""
+    if not config.FACT_CHECK_ENABLED:
+        return
+    claims = _extract_claims(content)
+    if not claims:
+        return
+    materials = [
+        {"id": f"m{i}", "title": a.get("title", ""),
+         "content": (a.get("summary") or a.get("content") or "")[:800]}
+        for i, a in enumerate(articles[:15], 1)
+    ]
+    if not materials:
+        return
+    from .agents.registry import fact_check_claims
+    obj = await fact_check_claims(claims, materials, _llm)
+    checks = obj.get("checks") if isinstance(obj, dict) else []
+    if checks:
+        db.save_fact_check(board_id, digest_id, json.dumps({"checks": checks}, ensure_ascii=False))
 
 
 # ---------- 小白解读 ----------
@@ -717,7 +732,7 @@ async def stream_chat(board_id: str, history: list[dict], question: str,
     }
     buffer = []
     async with httpx.AsyncClient(timeout=180) as client:
-        async with client.stream("POST", _url(), headers=_headers(), json=payload) as resp:
+        async with client.stream("POST", _llm.url, headers=_llm.headers, json=payload) as resp:
             resp.raise_for_status()
             async for line in resp.aiter_lines():
                 if not line.startswith("data:"):

@@ -31,6 +31,11 @@ DEEPSEEK_REASONER_MODEL = os.getenv("DEEPSEEK_REASONER_MODEL", "deepseek-reasone
 GITHUB_TOKEN = os.getenv("GITHUB_TOKEN", "").strip()
 PORT = int(os.getenv("PORT", "18760"))
 
+# 每日 token 硬预算（0=不限制）；超限后所有 LLM 调用停止，避免误烧钱
+DAILY_TOKEN_BUDGET = int(os.getenv("DAILY_TOKEN_BUDGET", "0") or "0")
+# 本地时区（用于「今日用量」按天结算）
+APP_TIMEZONE = os.getenv("APP_TIMEZONE", "Asia/Shanghai").strip()
+
 # ---------- 自动控制（成本相关） ----------
 def _env_bool(name: str, default: bool = False) -> bool:
     v = os.getenv(name, "").strip().lower()
@@ -43,6 +48,14 @@ AUTO_FETCH_ENABLED = _env_bool("AUTO_FETCH_ENABLED", False)
 # 定时抓取到新文章后，是否自动调用 DeepSeek 做摘要/简报/小白解读（消耗 token）。
 # 默认关闭：即使开启自动抓取，也只抓取入库不调 AI，零 token 开支。
 AUTO_AI_PROCESS = _env_bool("AUTO_AI_PROCESS", False)
+# 生成简报后是否对「核心要点」做事实核查（额外一次 LLM 调用；关闭可省 token）
+FACT_CHECK_ENABLED = _env_bool("FACT_CHECK_ENABLED", True)
+# 知识图谱：从文章摘要抽取实体/关系（Graph 关联官，零额外依赖、仅 LLM 抽取）
+GRAPH_ENABLED = _env_bool("GRAPH_ENABLED", True)
+# 深度分析后是否用批判官改稿一轮（额外一次 flash + 一次 pro，可关闭省 token）
+CRITIC_ENABLED = _env_bool("CRITIC_ENABLED", True)
+# 是否把深度研究/分析结论沉淀为长期记忆（额外一次 flash 压缩）
+MEMORY_ENABLED = _env_bool("MEMORY_ENABLED", True)
 
 # 抓取网络参数
 HTTP_TIMEOUT = 20          # 单次请求超时（秒）
@@ -130,7 +143,9 @@ SOURCES: list[dict] = [
      "url": "https://feeds.npr.org/1014/rss.xml"},
     {"id": "propublica", "board": "politics", "name": "ProPublica（调查新闻）", "type": "rss", "enabled": True,
      "url": "https://www.propublica.org/feeds/propublica/main"},
-    {"id": "reuters_world", "board": "politics", "name": "Reuters World", "type": "rss", "enabled": False,
+    # 注：reutersagency.com 是路透社面向机构的 B2B 服务，并非路透电讯（路透已停公开 RSS）。
+    # 名实不符，已停用；如需真电讯可后续接 RSSHub 的 Reuters 路由。
+    {"id": "reuters_world", "board": "politics", "name": "Reuters News Agency（机构服务）", "type": "rss", "enabled": False,
      "url": "https://www.reutersagency.com/feed/?taxonomy=best-topics&post_type=best"},
     {"id": "ap_top", "board": "politics", "name": "AP News", "type": "rss", "enabled": False,
      "url": "https://rsshub.app/apnews/topics/apf-topnews"},
@@ -138,7 +153,7 @@ SOURCES: list[dict] = [
      "url": "https://feeds.bbci.co.uk/news/world/rss.xml"},
 
     # 经济
-    {"id": "reuters_business", "board": "economy", "name": "Reuters Business", "type": "rss", "enabled": True,
+    {"id": "reuters_business", "board": "economy", "name": "Reuters News Agency（机构服务）", "type": "rss", "enabled": False,
      "url": "https://www.reutersagency.com/feed/?taxonomy=best-sectors&post_type=best"},
     {"id": "ft", "board": "economy", "name": "Financial Times", "type": "rss", "enabled": True,
      "url": "https://www.ft.com/rss/home"},
