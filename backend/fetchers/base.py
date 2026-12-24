@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from typing import Any
 
@@ -122,8 +122,9 @@ async def fetch_github(kind: str) -> list[dict[str, Any]]:
         q = "stars:>50000"
         sort = "stars"
     elif kind == "trending":
-        # 近 30 天创建的仓库按星排序，近似「高增长」
-        q = "stars:>500 pushed:>2026-11-01"
+        # 近 30 天创建的仓库按星排序，近似「高增长」（日期动态，避免写死过期）
+        since = (datetime.now(timezone.utc) - timedelta(days=30)).strftime("%Y-%m-%d")
+        q = f"stars:>500 pushed:>{since}"
         sort = "stars"
     else:
         q, sort = "stars:>10000", "stars"

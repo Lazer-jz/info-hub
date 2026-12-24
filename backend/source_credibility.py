@@ -188,6 +188,20 @@ def score_source(url: str = "", source_name: str = "", published_at=None) -> dic
     }
 
 
+_AUTH_FACTOR = {1: 1.0, 2: 0.92, 3: 0.78, 4: 0.45}
+
+
+def authority_factor(url: str = "", source_name: str = "") -> float:
+    """返回权威因子（0.45~1.0），用于多维评分 importance = 相关性 × 权威因子。
+
+    权威来源（Tier1，如央行/顶级期刊/通讯社）不打折；可靠来源（Tier2）轻微打折；
+    一般来源（Tier3）明显打折；可疑来源（Tier4）大幅降权。
+    """
+    domain = _domain_of(url)
+    tier = _tier_of(domain)
+    return _AUTH_FACTOR.get(tier, 0.78)
+
+
 def score_articles(articles: list[dict]) -> dict:
     """聚合多条来源，得出板块简报置信度。
 

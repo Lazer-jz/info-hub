@@ -1,20 +1,27 @@
-"""两级去重（借鉴 ai-news-brief，但去掉本地向量模型以适配 16GB 内存机器）。
+"""三级去重（借鉴 ai-news-brief，但去掉本地向量模型以适配 16GB 内存机器）。
 
 第一级：SimHash 指纹，汉明距离 <= 3 视为近似重复（转载/镜像）。
 第二级：标题归一化 + 字符 bigram Jaccard / SequenceMatcher，识别跨媒体同事件改写。
+第三级：语义向量——jieba 词频向量（L2 归一化）+ 余弦相似度，识别「标题不同但内容实质相同」的跨源改写。
 
-纯 Python 实现，不加载 sentence-transformers，内存占用几乎为零。
+纯 Python + jieba（已在依赖中）实现，不加载 sentence-transformers，内存占用极低、零 token。
 """
 from __future__ import annotations
 
 import hashlib
+import json
+import math
 import re
 import unicodedata
+from collections import Counter
 from difflib import SequenceMatcher
 
 from . import config
 
 _PUNCT = re.compile(r"[\s\W_]+", re.UNICODE)
+
+# 语义向量：取词频最高的前 N 个词元，L2 归一化后作稀疏向量（json 存储）
+_VEC_TOP = 120
 
 
 def normalize_title(title: str) -> str:
@@ -71,6 +78,64 @@ def _bigrams(s: str) -> set[str]:
     return {s[i:i + 2] for i in range(max(0, len(s) - 1))}
 
 
+def _semantic_tokens(text: str) -> list[str]:
+    """语义向量用分词：中文用 jieba 切词，英文/数字按单词。"""
+    text = unicodedata.normalize("NFKC", text or "").lower()
+    if not text:
+        return []
+    toks: list[str] = []
+    # 英文/数字连续串
+    toks += [w for w in re.findall(r"[a-z0-9]{2,}", text)]
+    # 中文用 jieba 分词（已加入依赖），失败回退到单字
+    han_spans = re.findall(r"[\u4e00-\u9fff]+", text)
+    if han_spans:
+        try:
+            import jieba
+            for span in han_spans:
+                toks += [w for w in jieba.cut(span) if w.strip()]
+        except Exception:  # noqa: BLE001
+            toks += [c for c in "".join(han_spans)]
+    return toks
+
+
+def content_vector(text: str) -> str:
+    """返回语义向量（json 字符串）：词频 top-N + L2 归一化。
+
+    归一化后，两向量的点积即余弦相似度，可直接比较。
+    """
+    toks = _semantic_tokens(text)
+    if not toks:
+        return "{}"
+    # 高频词更能代表主题，但短文本词频多为 1，故直接取 top-N 词频并 L2 归一化
+    top = Counter(toks).most_common(_VEC_TOP)
+    norm = math.sqrt(sum(c * c for _, c in top))
+    if norm == 0:
+        return "{}"
+    vec = {w: c / norm for w, c in top}
+    return json.dumps(vec, ensure_ascii=False, separators=(",", ":"))
+
+
+def _parse_vector(s: str) -> dict[str, float]:
+    try:
+        v = json.loads(s or "{}")
+        return v if isinstance(v, dict) else {}
+    except (json.JSONDecodeError, TypeError):
+        return {}
+
+
+def content_similarity(va: str, vb: str) -> float:
+    """两个语义向量的余弦相似度（L2 归一化后即点积）。"""
+    a = _parse_vector(va)
+    b = _parse_vector(vb)
+    if not a or not b:
+        return 0.0
+    # 只对共同词元求点积，稀疏且快
+    common = a.keys() & b.keys()
+    if not common:
+        return 0.0
+    return sum(a[w] * b[w] for w in common)
+
+
 def title_similarity(a: str, b: str) -> float:
     na, nb = normalize_title(a), normalize_title(b)
     if not na or not nb:
@@ -86,15 +151,20 @@ def title_similarity(a: str, b: str) -> float:
 
 def is_duplicate(candidate: dict, existing: list[dict]) -> bool:
     """判断候选文章是否与已有文章重复。
-    candidate: {title, simhash, norm_title}
+    candidate: {title, simhash, norm_title, content_vector}
     existing : db.get_candidates_for_sim() 返回的列表
     """
     ch = candidate.get("simhash", "")
     ct = candidate.get("norm_title") or normalize_title(candidate.get("title", ""))
+    cv = candidate.get("content_vector", "")
     for e in existing:
         if ch and e.get("simhash") and hamming(ch, e["simhash"]) <= config.SIMHASH_THRESHOLD:
             return True
         et = e.get("norm_title", "")
         if ct and et and title_similarity(ct, et) >= config.TITLE_SIM_THRESHOLD:
+            return True
+        # 第三级：语义向量余弦相似度（识别标题不同但内容实质相同的跨源改写）
+        ev = e.get("content_vector", "")
+        if cv and ev and content_similarity(cv, ev) >= config.CONTENT_SIM_THRESHOLD:
             return True
     return False

@@ -101,9 +101,16 @@ async def score_article(board_id: str, article: dict) -> dict | None:
         rel = int(obj.get("relevance", 0))
         if rel <= 0:
             return None
+        # 多维评分：importance = 相关性(0-10) × 权威因子，让权威来源的高价值资讯自动置顶、可疑来源降权
+        importance = float(rel)
+        if config.AUTH_ENABLED:
+            factor = source_credibility.authority_factor(
+                article.get("url", ""), article.get("source_name", "")
+            )
+            importance = round(rel * factor, 2)
         return {
             "summary": str(obj.get("summary", "")).strip()[:400],
-            "importance": float(rel),
+            "importance": importance,
             "tags": [str(t) for t in obj.get("tags", [])][:5],
         }
     except Exception as e:  # noqa: BLE001

@@ -52,6 +52,8 @@ MAX_CONTENT_CHARS = 6000   # 送入 LLM 的正文截断长度
 ARTICLE_RETENTION_DAYS = 60   # 文章保留天数
 SIMHASH_THRESHOLD = 3      # 汉明距离 <= 3 视为重复
 TITLE_SIM_THRESHOLD = 0.86 # 标题相似度阈值（跨源同事件）
+CONTENT_SIM_THRESHOLD = 0.68  # 语义向量（jieba 词频余弦）相似度阈值，识别标题不同但内容实质相同的跨源改写
+AUTH_ENABLED = True        # 多维评分：importance = 相关性 × 权威因子（关闭则退回纯相关性）
 
 # ---------- 板块定义 ----------
 # interval: 自动刷新间隔（分钟）；0 表示仅手动刷新
@@ -62,6 +64,8 @@ BOARDS: list[dict] = [
      "desc": "宏观经济、市场与政策动向"},
     {"id": "finance",    "name": "金融投资", "interval": 120,
      "desc": "央行政策、资本市场、资产与投资动态"},
+    {"id": "leading",    "name": "领先指标", "interval": 120,
+     "desc": "经济趋势推断的核心信号：PMI、通胀、货币、领先指标等一手数据"},
     {"id": "livelihood", "name": "民生",   "interval": 360,
      "desc": "教育、医疗、就业、公共安全等民生议题"},
     {"id": "ecology",    "name": "生态",   "interval": 360,
@@ -124,6 +128,8 @@ SOURCES: list[dict] = [
      "url": "https://feeds.npr.org/1004/rss.xml"},
     {"id": "npr_politics", "board": "politics", "name": "NPR Politics", "type": "rss", "enabled": True,
      "url": "https://feeds.npr.org/1014/rss.xml"},
+    {"id": "propublica", "board": "politics", "name": "ProPublica（调查新闻）", "type": "rss", "enabled": True,
+     "url": "https://www.propublica.org/feeds/propublica/main"},
     {"id": "reuters_world", "board": "politics", "name": "Reuters World", "type": "rss", "enabled": False,
      "url": "https://www.reutersagency.com/feed/?taxonomy=best-topics&post_type=best"},
     {"id": "ap_top", "board": "politics", "name": "AP News", "type": "rss", "enabled": False,
@@ -138,7 +144,7 @@ SOURCES: list[dict] = [
      "url": "https://www.ft.com/rss/home"},
     {"id": "cnbc", "board": "economy", "name": "CNBC", "type": "rss", "enabled": True,
      "url": "https://www.cnbc.com/id/10000664/device/rss/rss.html"},
-    {"id": "imf", "board": "economy", "name": "IMF News", "type": "rss", "enabled": True,
+    {"id": "imf", "board": "economy", "name": "IMF News", "type": "rss", "enabled": False,
      "url": "https://www.imf.org/en/News/RSS?language=eng"},
 
     # 具身智能（机器人 / 具身交互，官方与顶级科技媒体）
@@ -228,6 +234,8 @@ SOURCES: list[dict] = [
      "url": "https://techcrunch.com/feed/"},
     {"id": "theverge", "board": "tech", "name": "The Verge", "type": "rss", "enabled": True,
      "url": "https://www.theverge.com/rss/index.xml"},
+    {"id": "wired", "board": "tech", "name": "Wired（连线）", "type": "rss", "enabled": True,
+     "url": "https://www.wired.com/feed/rss"},
     {"id": "mit_tr", "board": "tech", "name": "MIT Tech Review", "type": "rss", "enabled": True,
      "url": "https://www.technologyreview.com/feed/"},
     {"id": "nature", "board": "tech", "name": "Nature", "type": "rss", "enabled": True,
@@ -260,7 +268,7 @@ SOURCES: list[dict] = [
      "url": "https://export.arxiv.org/rss/cs.AI"},
 
     # 金融投资（央行 / 权威财经媒体，客观事实性市场资讯）
-    {"id": "fed", "board": "finance", "name": "Federal Reserve", "type": "rss", "enabled": True,
+    {"id": "fed", "board": "finance", "name": "Federal Reserve（美联储·货币政策）", "type": "rss", "enabled": True,
      "url": "https://www.federalreserve.gov/feeds/press_all.xml"},
     {"id": "cnbc_markets", "board": "finance", "name": "CNBC Markets", "type": "rss", "enabled": True,
      "url": "https://www.cnbc.com/id/20910258/device/rss/rss.html"},
@@ -314,6 +322,52 @@ SOURCES: list[dict] = [
      "url": "https://feeds.npr.org/1032/rss.xml"},
     {"id": "lithub", "board": "culture", "name": "Literary Hub（文学文化）", "type": "rss", "enabled": True,
      "url": "https://lithub.com/feed/"},
+    {"id": "the_atlantic", "board": "culture", "name": "The Atlantic（大西洋月刊）", "type": "rss", "enabled": True,
+     "url": "https://www.theatlantic.com/feed/all/"},
+    {"id": "harpers", "board": "culture", "name": "Harper's Magazine（哈珀斯）", "type": "rss", "enabled": True,
+     "url": "https://harpers.org/feed/"},
+
+    # NPR（美国公共广播）各主题频道 —— 为各板块补充权威公共广播信源
+    {"id": "npr_business_economy", "board": "economy", "name": "NPR Business", "type": "rss", "enabled": True,
+     "url": "https://feeds.npr.org/1006/rss.xml"},
+    {"id": "npr_business_finance", "board": "finance", "name": "NPR Business", "type": "rss", "enabled": True,
+     "url": "https://feeds.npr.org/1006/rss.xml"},
+    {"id": "npr_health_livelihood", "board": "livelihood", "name": "NPR Health", "type": "rss", "enabled": True,
+     "url": "https://feeds.npr.org/1128/rss.xml"},
+    {"id": "npr_education", "board": "livelihood", "name": "NPR Education", "type": "rss", "enabled": True,
+     "url": "https://feeds.npr.org/1013/rss.xml"},
+    {"id": "npr_environment", "board": "ecology", "name": "NPR Environment", "type": "rss", "enabled": True,
+     "url": "https://feeds.npr.org/1025/rss.xml"},
+    {"id": "npr_climate", "board": "energy", "name": "NPR Climate", "type": "rss", "enabled": True,
+     "url": "https://feeds.npr.org/1167/rss.xml"},
+    {"id": "npr_technology_tech", "board": "tech", "name": "NPR Technology", "type": "rss", "enabled": True,
+     "url": "https://feeds.npr.org/1019/rss.xml"},
+    {"id": "npr_health_biomed", "board": "biomed", "name": "NPR Health", "type": "rss", "enabled": True,
+     "url": "https://feeds.npr.org/1128/rss.xml"},
+    {"id": "npr_mentalhealth", "board": "psychology", "name": "NPR Mental Health", "type": "rss", "enabled": True,
+     "url": "https://feeds.npr.org/1029/rss.xml"},
+    {"id": "npr_science_brain", "board": "brain", "name": "NPR Science", "type": "rss", "enabled": True,
+     "url": "https://feeds.npr.org/1007/rss.xml"},
+    {"id": "npr_music", "board": "arts", "name": "NPR Music（音乐）", "type": "rss", "enabled": True,
+     "url": "https://feeds.npr.org/1039/rss.xml"},
+    {"id": "npr_performing", "board": "arts", "name": "NPR Performing Arts（表演艺术）", "type": "rss", "enabled": True,
+     "url": "https://feeds.npr.org/1046/rss.xml"},
+    {"id": "npr_technology_ai", "board": "ai", "name": "NPR Technology", "type": "rss", "enabled": True,
+     "url": "https://feeds.npr.org/1019/rss.xml"},
+    {"id": "npr_technology_computer", "board": "computer", "name": "NPR Technology", "type": "rss", "enabled": True,
+     "url": "https://feeds.npr.org/1019/rss.xml"},
+
+    # 领先指标（经济趋势推断核心信源：PMI/CPI/PPI/GDP/领先指标 CLI/货币政策）
+    {"id": "stats_zxfb", "board": "leading", "name": "国家统计局·最新发布（PMI/CPI/PPI/GDP）", "type": "rss", "enabled": True,
+     "url": "https://www.stats.gov.cn/sj/zxfb/rss.xml"},
+    {"id": "stats_sjjd", "board": "leading", "name": "国家统计局·数据解读", "type": "rss", "enabled": True,
+     "url": "https://www.stats.gov.cn/sj/sjjd/rss.xml"},
+    {"id": "oecd_news", "board": "leading", "name": "OECD Statistics News（领先指标 CLI）", "type": "rss", "enabled": True,
+     "url": "https://api.oecd.org/webcms/search/rss?siteName=oecd&interfaceLanguage=en&hiddenFacets=oecd-search-config-pillars%3Anews&facets=oecd-languages%3Aen"},
+    {"id": "fred_blog", "board": "leading", "name": "FRED Blog（圣路易斯联储·领先指标解读）", "type": "rss", "enabled": True,
+     "url": "https://fredblog.stlouisfed.org/feed/"},
+    {"id": "fed_press", "board": "leading", "name": "Federal Reserve（美联储·货币政策/利率）", "type": "rss", "enabled": True,
+     "url": "https://www.federalreserve.gov/feeds/press_all.xml"},
 ]
 
 # 修正占位 id（避免上面 who_intro 前导空格）

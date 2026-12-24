@@ -49,6 +49,9 @@ async def refresh_board(board_id: str) -> dict:
             item["source_name"] = src["name"]
             item["simhash"] = dedup.simhash(item["title"] + " " + item.get("content", "")[:1000])
             item["norm_title"] = dedup.normalize_title(item["title"])
+            item["content_vector"] = dedup.content_vector(
+                item["title"] + " " + item.get("content", "")[:1500]
+            )
 
             if dedup.is_duplicate(item, existing):
                 dup_count += 1
@@ -59,6 +62,7 @@ async def refresh_board(board_id: str) -> dict:
                 existing.append({
                     "simhash": item["simhash"],
                     "norm_title": item["norm_title"],
+                    "content_vector": item["content_vector"],
                 })
 
     return {

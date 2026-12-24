@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import sqlite3
 import threading
 from contextlib import contextmanager
@@ -16,6 +17,8 @@ from datetime import datetime, timezone
 from typing import Any, Iterable
 
 from . import config
+
+log = logging.getLogger("db")
 
 _write_lock = threading.RLock()
 
@@ -38,6 +41,7 @@ CREATE TABLE IF NOT EXISTS articles (
     tags         TEXT DEFAULT '[]',
     simhash      TEXT,
     norm_title   TEXT,
+    content_vector TEXT,
     created_at   TEXT NOT NULL,
     UNIQUE(board_id, url)
 );
@@ -159,15 +163,50 @@ def connect() -> sqlite3.Connection:
     return conn
 
 
+def _ensure_column(conn: sqlite3.Connection, table: str, column: str, decl: str) -> None:
+    """幂等迁移：若列不存在则 ALTER TABLE 加列（旧库升级用）。"""
+    cols = {r[1] for r in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+    if column not in cols:
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
+
+
 def init_db() -> None:
     with _write_lock, connect() as conn:
         conn.executescript(SCHEMA)
+        # 旧库迁移：语义向量去重新增列
+        _ensure_column(conn, "articles", "content_vector", "TEXT")
         try:
             conn.execute(FTS_TRIGRAM)
         except sqlite3.OperationalError:
             conn.execute(FTS_UNICODE)
         conn.executescript(TRIGGERS)
         conn.commit()
+    # 旧库升级后，已有文章缺语义向量，补齐后第三级去重才对旧数据生效（幂等，之后为空操作）
+    try:
+        filled = backfill_content_vectors()
+        if filled:
+            log.info("已回填 %d 条历史文章的语义向量", filled)
+    except Exception as e:  # noqa: BLE001
+        log.warning("回填语义向量失败（不影响启动）: %s", e)
+
+
+def backfill_content_vectors() -> int:
+    """为缺失语义向量的历史文章补齐 content_vector（幂等：只处理空值行）。"""
+    from . import dedup
+    n = 0
+    with _write_lock, connect() as conn:
+        rows = conn.execute(
+            "SELECT id, title, content FROM articles WHERE content_vector IS NULL OR content_vector=''"
+        ).fetchall()
+        for r in rows:
+            vec = dedup.content_vector(
+                (r["title"] or "") + " " + (r["content"] or "")[:1500]
+            )
+            conn.execute("UPDATE articles SET content_vector=? WHERE id=?", (vec, r["id"]))
+            n += 1
+        if rows:
+            conn.commit()
+    return n
 
 
 @contextmanager
@@ -188,14 +227,15 @@ def insert_article(article: dict[str, Any]) -> bool:
             conn.execute(
                 """INSERT INTO articles
                    (board_id, source_id, source_name, title, url, published_at, content,
-                    summary, importance, tags, simhash, norm_title, created_at)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    summary, importance, tags, simhash, norm_title, content_vector, created_at)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (
                     article["board_id"], article["source_id"], article["source_name"],
                     article["title"], article["url"], article.get("published_at"),
                     article.get("content", ""), article.get("summary", ""),
                     float(article.get("importance", 0)), json.dumps(article.get("tags", []), ensure_ascii=False),
-                    article.get("simhash", ""), article.get("norm_title", ""), _now(),
+                    article.get("simhash", ""), article.get("norm_title", ""),
+                    article.get("content_vector", ""), _now(),
                 ),
             )
             conn.commit()
@@ -217,7 +257,7 @@ def get_candidates_for_sim(board_id: str, days: int = 7) -> list[dict]:
     """取近 N 天该板块文章的指纹，用于去重比对。"""
     with read_conn() as conn:
         rows = conn.execute(
-            """SELECT id, simhash, norm_title, published_at, created_at
+            """SELECT id, simhash, norm_title, content_vector, published_at, created_at
                FROM articles
                WHERE board_id=? AND (created_at >= date('now', ?))""",
             (board_id, f"-{days} days"),
@@ -225,35 +265,64 @@ def get_candidates_for_sim(board_id: str, days: int = 7) -> list[dict]:
     return [dict(r) for r in rows]
 
 
+def _attach_authority(article: dict) -> dict:
+    """为文章附加来源权威信息，供前端展示「权威/可靠/一般/可疑」徽章（零 token）。"""
+    try:
+        from . import source_credibility
+        r = source_credibility.score_source(
+            article.get("url", ""), article.get("source_name", ""), article.get("published_at")
+        )
+        article["authority"] = {"level": r["level"], "label": r["label"], "score": r["score"]}
+    except Exception:  # noqa: BLE001
+        article["authority"] = {"level": "中", "label": "一般", "score": 38}
+    return article
+
+
+def _fts_usable(keyword: str) -> bool:
+    """FTS5 trigram 分词只对 >=3 字符的短语产出 token，更短的查询必然命中 0 条。"""
+    return len((keyword or "").strip()) >= 3
+
+
 def list_articles(board_id: str, limit: int = 60, min_importance: float = 0,
-                  keyword: str = "") -> list[dict]:
-    """按板块列出文章；keyword 走 FTS5，失败回退 LIKE。所有查询带 board_id。"""
+                  keyword: str = "", order: str = "time") -> list[dict]:
+    """按板块列出文章；keyword 走 FTS5，短词 / 未命中 / 语法异常时回退 LIKE。所有查询带 board_id。
+
+    order: "time" 按发布时间倒序（默认）；"importance" 按综合质量分倒序（高价值置顶）。
+    """
+    order_sql = "a.importance DESC, a.published_at DESC, a.id DESC" if order == "importance" \
+        else "a.published_at DESC, a.id DESC"
+    kw = keyword.strip()
     with read_conn() as conn:
-        if keyword.strip():
-            try:
+        if kw:
+            rows: list[sqlite3.Row] = []
+            if _fts_usable(kw):
+                try:
+                    rows = conn.execute(
+                        f"""SELECT a.* FROM articles a
+                           JOIN articles_fts f ON f.rowid = a.id
+                           WHERE a.board_id=? AND articles_fts MATCH ? AND a.importance>=?
+                           ORDER BY {order_sql} LIMIT ?""",
+                        (board_id, _fts_query(kw), min_importance, limit),
+                    ).fetchall()
+                except sqlite3.OperationalError:
+                    rows = []
+            if not rows:
+                # FTS 未命中（短词 / 无 token / 异常）→ LIKE 兜底，保证中文 1-2 字等短词可搜
+                like = f"%{kw}%"
                 rows = conn.execute(
-                    """SELECT a.* FROM articles a
-                       JOIN articles_fts f ON f.rowid = a.id
-                       WHERE a.board_id=? AND articles_fts MATCH ? AND a.importance>=?
-                       ORDER BY a.published_at DESC, a.id DESC LIMIT ?""",
-                    (board_id, _fts_query(keyword), min_importance, limit),
-                ).fetchall()
-            except sqlite3.OperationalError:
-                like = f"%{keyword.strip()}%"
-                rows = conn.execute(
-                    """SELECT * FROM articles
+                    f"""SELECT * FROM articles
                        WHERE board_id=? AND importance>=? AND (title LIKE ? OR summary LIKE ?)
-                       ORDER BY published_at DESC, id DESC LIMIT ?""",
+                       ORDER BY {order_sql.replace('a.', '')} LIMIT ?""",
                     (board_id, min_importance, like, like, limit),
                 ).fetchall()
         else:
             rows = conn.execute(
-                """SELECT * FROM articles
+                f"""SELECT * FROM articles
                    WHERE board_id=? AND importance>=?
-                   ORDER BY published_at DESC, id DESC LIMIT ?""",
+                   ORDER BY {order_sql.replace('a.', '')} LIMIT ?""",
                 (board_id, min_importance, limit),
             ).fetchall()
-    return [_decode_article(dict(r)) for r in rows]
+    return [_attach_authority(_decode_article(dict(r))) for r in rows]
 
 
 def _fts_query(keyword: str) -> str:

@@ -27,6 +27,7 @@ const BOARD_ICONS = {
   politics: 'landmark',
   economy: 'trending-up',
   finance: 'chart-candlestick',
+  leading: 'gauge',
   livelihood: 'house',
   ecology: 'sprout',
   energy: 'zap',
@@ -1813,8 +1814,8 @@ const LEVEL_COLORS = ['#3ddc97', '#5b8def', '#7aa2f7', '#9d8cff', '#b07cff', '#c
 const WORLD_TREE_LEVELS = [
   { key: 'nature', name: '自然与物质', desc: '物质·能源·生态', y: 700,
     nodes: [{ id: 'ecology', x: 560 }, { id: 'energy', x: 745 }] },
-  { key: 'society', name: '社会与治理', desc: '秩序·生产·财富·民生', y: 565,
-    nodes: [{ id: 'politics', x: 335 }, { id: 'economy', x: 485 }, { id: 'finance', x: 635 }, { id: 'livelihood', x: 785 }] },
+  { key: 'society', name: '社会与治理', desc: '秩序·生产·财富·民生·指标', y: 565,
+    nodes: [{ id: 'politics', x: 315 }, { id: 'economy', x: 440 }, { id: 'finance', x: 555 }, { id: 'leading', x: 675 }, { id: 'livelihood', x: 795 }] },
   { key: 'life', name: '生命与健康', desc: '身体·大脑·心理·神经', y: 435,
     nodes: [{ id: 'biomed', x: 335 }, { id: 'brain', x: 485 }, { id: 'psychology', x: 635 }, { id: 'bci', x: 785 }] },
   { key: 'mind_arts', name: '思想与艺术', desc: '哲学·审美·文化·语言', y: 315,
@@ -1858,6 +1859,7 @@ createApp({
     const activeBio = ref('');
     const keyword = ref('');
     const minImportance = ref(0);
+    const sortOrder = ref('time');
     const busy = ref(false);
     const busyAll = ref(false);
     const msg = ref('');
@@ -2175,7 +2177,7 @@ createApp({
     async function loadArticles() {
       const q = encodeURIComponent(keyword.value.trim());
       articles.value = await api(
-        `/api/${current.value}/articles?limit=80&min_importance=${minImportance.value}&keyword=${q}`
+        `/api/${current.value}/articles?limit=80&min_importance=${minImportance.value}&keyword=${q}&order=${sortOrder.value}`
       );
     }
 
@@ -2546,7 +2548,7 @@ createApp({
       boards, current, home, status, tab, currentBoard, knowledgeEnabled, rankingEnabled, timelineEnabled, timelineData, timelineGroups, biographyEnabled, bioEraOptions, bioCategoryOptions, filteredBios, activeBioData,
       worldTree, boardGroups, goHome, branchPath, nodeStyle, levelStyle,
       articles, digest, plainExplain, busyExplain, knowledge, busyKnowledge, openNoun, ranking, activeScenario, activeScenarioData, scenarioGroups, busyRanking, rankingMsg, activeMilestone, bioEra, bioCategory, activeBio,
-      keyword, minImportance, busy, busyAll, msg,
+      keyword, minImportance, sortOrder, busy, busyAll, msg,
       sessions, activeSession, activeSessionTitle, messages, question, streaming, streamText, webSearch, msgBox,
       pendingDelete, deletingSession, sessionMsg,
       notes, noteOpen, activeNoteId, noteContent, noteSaveState, noteEditor, contentArea,

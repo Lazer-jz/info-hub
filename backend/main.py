@@ -90,7 +90,8 @@ async def api_boards() -> list[dict[str, Any]]:
     for b in config.BOARDS:
         s = stats.get(b["id"], {})
         out.append({**b, "articles": s.get("articles", 0), "digests": s.get("digests", 0),
-                    "latest": s.get("latest")})
+                    "latest": s.get("latest"),
+                    "sources": [src["name"] for src in config.sources_for(b["id"])]})
     return out
 
 
@@ -102,9 +103,10 @@ async def api_articles(
     limit: int = Query(60, ge=1, le=200),
     min_importance: float = Query(0, ge=0, le=10),
     keyword: str = Query(""),
+    order: str = Query("time"),
 ) -> list[dict]:
     _check_board(board_id)
-    return db.list_articles(board_id, limit=limit, min_importance=min_importance, keyword=keyword)
+    return db.list_articles(board_id, limit=limit, min_importance=min_importance, keyword=keyword, order=order)
 
 
 @app.get("/api/{board_id}/digest")

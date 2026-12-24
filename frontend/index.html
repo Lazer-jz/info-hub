@@ -11,7 +11,7 @@
   <script src="https://unpkg.com/autosize@6.0.1/dist/autosize.min.js"></script>
   <!-- split.js：笔记栏与内容区可拖拽分栏（nathancahill/Split.js，MIT） -->
   <script src="https://unpkg.com/split.js@1.6.5/dist/split.min.js"></script>
-  <link rel="stylesheet" href="/static/style.css?v=19" />
+  <link rel="stylesheet" href="/static/style.css?v=23" />
 </head>
 <body>
   <div id="app" v-cloak>
@@ -54,8 +54,13 @@
                     :class="{ active: current === b.id }"
                     @click="selectBoard(b.id)">
               <span class="nav-icon" v-html="icon(boardIcon(b.id), 17)"></span>
-              <span class="nav-name">{{ b.name }}</span>
-              <span class="nav-count" v-if="b.articles">{{ b.articles }}</span>
+              <span class="nav-body">
+                <span class="nav-row">
+                  <span class="nav-name">{{ b.name }}</span>
+                  <span class="nav-count" v-if="b.articles">{{ b.articles }}</span>
+                </span>
+                <span class="nav-sources" v-if="b.sources && b.sources.length">{{ b.sources.join(' · ') }}</span>
+              </span>
             </button>
           </template>
         </nav>
@@ -147,6 +152,10 @@
             <div class="bh-text">
               <h1>{{ currentBoard.name }}</h1>
               <p>{{ currentBoard.desc }}</p>
+              <p v-if="currentBoard.sources && currentBoard.sources.length" class="bh-sources">
+                <span class="bh-src-icon" v-html="icon('rss', 12)"></span>
+                <span class="bh-src-text">{{ currentBoard.sources.join(' · ') }}</span>
+              </p>
             </div>
           </div>
           <div class="topbar-right">
@@ -195,6 +204,13 @@
                 <option :value="0">全部</option>
                 <option :value="4">中</option>
                 <option :value="7">高</option>
+              </select>
+            </label>
+            <label class="filter" :title="sortOrder === 'importance' ? '按综合价值（相关性×权威）排序，高价值置顶' : '按发布时间排序'">
+              <span v-html="icon('arrow-up-down', 14)"></span> 排序
+              <select v-model="sortOrder" @change="loadArticles">
+                <option value="time">最新</option>
+                <option value="importance">最有价值</option>
               </select>
             </label>
             <button class="btn-sr" @click="toggleSearchReq" :title="searchReq ? '修改本板块搜索要求' : '设置本板块搜索要求'">
@@ -284,6 +300,11 @@
               </div>
               <div class="article-meta">
                 <span class="meta-source"><span v-html="icon('rss', 12)"></span> {{ a.source_name }}</span>
+                <span v-if="a.authority" class="auth-badge"
+                      :class="a.authority.level === '高' ? 'auth-high' : (a.authority.level === '中' ? 'auth-mid' : 'auth-low')"
+                      :title="'来源可信度 ' + a.authority.score + '/100（' + a.authority.label + '）'">
+                  <span v-html="icon('shield', 11)"></span> {{ a.authority.label }}
+                </span>
                 <span class="meta-time"><span v-html="icon('calendar-days', 12)"></span> {{ a.published_at || a.created_at }}</span>
                 <span v-for="t in a.tags" :key="t" class="tag">{{ t }}</span>
               </div>
@@ -738,6 +759,6 @@
       </div>
     </div>
   </div>
-  <script src="/static/app.js?v=19"></script>
+  <script src="/static/app.js?v=20"></script>
 </body>
 </html>
