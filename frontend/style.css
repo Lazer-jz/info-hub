@@ -1124,3 +1124,13 @@ a.rk-model-name:hover .rk-model-ext { color: var(--primary-2); }
 @media (max-width: 640px) {
   .bio-grid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
 }
+
+/* ---------- 工具面板（图谱 / 计算 / 图表） ---------- */
+.tool-panel { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-top: 1px solid var(--border); background: var(--panel); }
+.tool-tabs { display: flex; gap: 6px; }
+.tool-tab { padding: 5px 14px; border-radius: 999px; font-size: 12.5px; font-weight: 600; background: var(--panel2); border: 1px solid var(--border); color: var(--text-2); cursor: pointer; transition: all .15s; }
+.tool-tab.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+.tool-input { width: 100%; resize: vertical; background: var(--panel2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 9px 11px; color: var(--text); font-size: 13px; line-height: 1.6; outline: none; box-sizing: border-box; }
+.tool-input:focus { border-color: var(--primary); }
+.tool-input::placeholder { color: var(--faint); }
+.tool-result { margin: 0; padding: 10px 12px; background: var(--panel2); border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text-2); font-size: 12px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; max-height: 240px; overflow: auto; }

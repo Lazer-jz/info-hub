@@ -720,7 +720,29 @@
                     联网搜索
                     <span class="web-toggle-dot"></span>
                   </button>
+                  <button class="web-toggle" :class="{ on: toolOpen }" role="switch"
+                          :aria-checked="toolOpen ? 'true' : 'false'"
+                          @click="toolOpen = !toolOpen" :title="toolOpen ? '收起工具' : '工具：图谱查询 / 确定性计算 / 图表'">
+                    <span v-html="icon('wrench', 13)"></span>
+                    工具
+                    <span class="web-toggle-dot"></span>
+                  </button>
                   <span class="composer-hint">{{ deepAnalysis ? '麦肯锡式结构化分析：问题树(MECE) → 分支研究 → 假设检验 → 咨询报告' : (deepResearch ? '多智能体深度研究：规划 → 并行研究 → 综合成文（含来源引用）' : '开启后可补充板块之外的最新网页信息（来源标注 [W#]）') }}</span>
+                </div>
+                <div v-if="toolOpen" class="tool-panel">
+                  <div class="tool-tabs">
+                    <button class="tool-tab" :class="{ on: toolMode === 'graph' }" @click="toolMode = 'graph'">图谱</button>
+                    <button class="tool-tab" :class="{ on: toolMode === 'calc' }" @click="toolMode = 'calc'">计算</button>
+                    <button class="tool-tab" :class="{ on: toolMode === 'chart' }" @click="toolMode = 'chart'">图表</button>
+                  </div>
+                  <textarea v-model="toolInput" class="tool-input" rows="2"
+                            :placeholder="toolMode === 'graph' ? '实体名，如 OpenAI' : (toolMode === 'calc' ? '计算任务，如：市场 8000 万用户、客单价 120、渗透率 35%' : '图表数据')"></textarea>
+                  <textarea v-if="toolMode !== 'graph'" v-model="toolData" class="tool-input" rows="2"
+                            :placeholder="toolMode === 'calc' ? '数据（可选）' : '图表数据，如：Q1=100, Q2=120, Q3=140'"></textarea>
+                  <button class="btn-send" @click="runTool" :disabled="toolBusy">
+                    <span v-html="icon(toolBusy ? 'loader' : 'play', 14, toolBusy ? 'spin' : '')"></span> 运行
+                  </button>
+                  <pre v-if="toolResult" class="tool-result">{{ toolResult }}</pre>
                 </div>
               </div>
             </div>

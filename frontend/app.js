@@ -1873,6 +1873,12 @@ createApp({
       const webSearch = ref(true);
       const deepResearch = ref(false);
       const deepAnalysis = ref(false);
+      const toolOpen = ref(false);
+      const toolMode = ref('graph');
+      const toolInput = ref('');
+      const toolData = ref('');
+      const toolResult = ref('');
+      const toolBusy = ref(false);
       const msgBox = ref(null);
     const pendingDelete = ref(null);
     const deletingSession = ref(false);
@@ -2395,6 +2401,34 @@ createApp({
       }
     }
 
+    async function runTool() {
+      if (toolBusy.value) return;
+      toolBusy.value = true;
+      toolResult.value = '运行中…';
+      try {
+        let r;
+        if (toolMode.value === 'graph') {
+          const q = encodeURIComponent(toolInput.value.trim());
+          r = await api(`/api/${current.value}/graph?entity=${q}&hops=1`);
+        } else if (toolMode.value === 'calc') {
+          r = await api(`/api/${current.value}/calc`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ task: toolInput.value.trim(), data: toolData.value }),
+          });
+        } else {
+          r = await api(`/api/${current.value}/chart`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ data: toolData.value || toolInput.value }),
+          });
+        }
+        toolResult.value = JSON.stringify(r, null, 2);
+      } catch (e) {
+        toolResult.value = '⚠️ ' + e.message;
+      } finally {
+        toolBusy.value = false;
+      }
+    }
+
     async function send() {
       const q = question.value.trim();
       if (!q || streaming.value) return;
@@ -2681,6 +2715,7 @@ createApp({
       articles, digest, plainExplain, busyExplain, knowledge, busyKnowledge, openNoun, ranking, activeScenario, activeScenarioData, scenarioGroups, busyRanking, rankingMsg, activeMilestone, bioEra, bioCategory, activeBio,
       keyword, minImportance, sortOrder, busy, busyAll, msg,
       sessions, activeSession, activeSessionTitle, messages, question, streaming, streamText, webSearch, deepResearch, deepAnalysis, msgBox,
+      toolOpen, toolMode, toolInput, toolData, toolResult, toolBusy, runTool,
       pendingDelete, deletingSession, sessionMsg,
       notes, noteOpen, activeNoteId, noteContent, noteSaveState, noteEditor, contentArea,
       toggleNotes, newNote, openNote, onNoteInput, deleteNote, noteTitle, fmtNoteTime, noteSaveLabel, noteSaveClass,
