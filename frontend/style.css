@@ -283,6 +283,10 @@ a:hover { text-decoration: underline; }
 .auth-high { color: #16a34a; background: rgba(22, 163, 74, 0.12); border-color: rgba(22, 163, 74, 0.35); }
 .auth-mid { color: #d97706; background: rgba(217, 119, 6, 0.12); border-color: rgba(217, 119, 6, 0.35); }
 .auth-low { color: #dc2626; background: rgba(220, 38, 38, 0.12); border-color: rgba(220, 38, 38, 0.35); }
+.depth-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 10px;
+  font-size: 10.5px; border: 1px solid transparent; font-weight: 600; }
+.depth-deep { color: #7c3aed; background: rgba(124, 58, 237, 0.12); border-color: rgba(124, 58, 237, 0.35); }
+.depth-skim { color: #64748b; background: rgba(100, 116, 139, 0.10); border-color: rgba(100, 116, 139, 0.28); }
 .tag { display: inline-flex; align-items: center; background: var(--panel3); border: 1px solid var(--border);
   padding: 2px 9px; border-radius: 10px; font-size: 10.5px; color: var(--text-2); }
 .article-summary { font-size: 13px; color: var(--text-2); line-height: 1.65; }

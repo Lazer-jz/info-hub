@@ -74,6 +74,8 @@ SIMHASH_THRESHOLD = 3      # 汉明距离 <= 3 视为重复
 TITLE_SIM_THRESHOLD = 0.86 # 标题相似度阈值（跨源同事件）
 CONTENT_SIM_THRESHOLD = 0.68  # 语义向量（jieba 词频余弦）相似度阈值，识别标题不同但内容实质相同的跨源改写
 AUTH_ENABLED = True        # 多维评分：importance = 相关性 × 权威因子（关闭则退回纯相关性）
+# 阅读深度本地兜底：这些板块与「经济趋势/决策」直接相关，本地判定精读时加权
+READ_DEPTH_DEEP_BOARDS = {"economy", "finance", "leading"}
 
 # ---------- 板块定义 ----------
 # interval: 自动刷新间隔（分钟）；0 表示仅手动刷新

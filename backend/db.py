@@ -42,6 +42,7 @@ CREATE TABLE IF NOT EXISTS articles (
     simhash      TEXT,
     norm_title   TEXT,
     content_vector TEXT,
+    read_depth    TEXT,
     created_at   TEXT NOT NULL,
     UNIQUE(board_id, url)
 );
@@ -261,6 +262,8 @@ def init_db() -> None:
         conn.executescript(SCHEMA)
         # 旧库迁移：语义向量去重新增列
         _ensure_column(conn, "articles", "content_vector", "TEXT")
+        # 旧库迁移：阅读深度新增列
+        _ensure_column(conn, "articles", "read_depth", "TEXT")
         try:
             conn.execute(FTS_TRIGRAM)
         except sqlite3.OperationalError:
@@ -274,6 +277,13 @@ def init_db() -> None:
             log.info("已回填 %d 条历史文章的语义向量", filled)
     except Exception as e:  # noqa: BLE001
         log.warning("回填语义向量失败（不影响启动）: %s", e)
+    # 旧库升级后，已有文章缺阅读深度，按本地规则补齐（幂等，之后为空操作）
+    try:
+        filled = backfill_read_depth()
+        if filled:
+            log.info("已回填 %d 条历史文章的阅读深度", filled)
+    except Exception as e:  # noqa: BLE001
+        log.warning("回填阅读深度失败（不影响启动）: %s", e)
 
 
 def backfill_content_vectors() -> int:
@@ -289,6 +299,28 @@ def backfill_content_vectors() -> int:
                 (r["title"] or "") + " " + (r["content"] or "")[:1500]
             )
             conn.execute("UPDATE articles SET content_vector=? WHERE id=?", (vec, r["id"]))
+            n += 1
+        if rows:
+            conn.commit()
+    return n
+
+
+def backfill_read_depth() -> int:
+    """为缺失阅读深度的历史文章按本地规则补齐 read_depth（幂等：只处理空值行，零 token）。"""
+    from . import read_depth
+    n = 0
+    with _write_lock, connect() as conn:
+        rows = conn.execute(
+            "SELECT id, board_id, title, content, summary, importance "
+            "FROM articles WHERE read_depth IS NULL OR read_depth=''"
+        ).fetchall()
+        for r in rows:
+            d = read_depth.infer_read_depth(
+                r["board_id"],
+                {"title": r["title"], "content": r["content"],
+                 "summary": r["summary"], "importance": r["importance"]},
+            )
+            conn.execute("UPDATE articles SET read_depth=? WHERE id=?", (d, r["id"]))
             n += 1
         if rows:
             conn.commit()
@@ -313,15 +345,15 @@ def insert_article(article: dict[str, Any]) -> bool:
             conn.execute(
                 """INSERT INTO articles
                    (board_id, source_id, source_name, title, url, published_at, content,
-                    summary, importance, tags, simhash, norm_title, content_vector, created_at)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    summary, importance, tags, simhash, norm_title, content_vector, read_depth, created_at)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (
                     article["board_id"], article["source_id"], article["source_name"],
                     article["title"], article["url"], article.get("published_at"),
                     article.get("content", ""), article.get("summary", ""),
                     float(article.get("importance", 0)), json.dumps(article.get("tags", []), ensure_ascii=False),
                     article.get("simhash", ""), article.get("norm_title", ""),
-                    article.get("content_vector", ""), _now(),
+                    article.get("content_vector", ""), article.get("read_depth", ""), _now(),
                 ),
             )
             conn.commit()
@@ -330,11 +362,12 @@ def insert_article(article: dict[str, Any]) -> bool:
             return False
 
 
-def update_article_summary(article_id: int, summary: str, importance: float, tags: list[str]) -> None:
+def update_article_summary(article_id: int, summary: str, importance: float, tags: list[str],
+                           depth: str = "skim") -> None:
     with _write_lock, connect() as conn:
         conn.execute(
-            "UPDATE articles SET summary=?, importance=?, tags=? WHERE id=?",
-            (summary, importance, json.dumps(tags, ensure_ascii=False), article_id),
+            "UPDATE articles SET summary=?, importance=?, tags=?, read_depth=? WHERE id=?",
+            (summary, importance, json.dumps(tags, ensure_ascii=False), depth, article_id),
         )
         conn.commit()
 
