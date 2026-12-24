@@ -24,6 +24,11 @@ from . import source_credibility
 
 log = logging.getLogger("websearch")
 
+# ddgs 在部分网络（如中国大陆）会全引擎超时并在 INFO 级别刷屏；压掉它的日志噪音。
+# 是否启用 ddgs 由 config.WEBSEARCH_DDGS_ENABLED 控制（默认关，走 Bing RSS）。
+logging.getLogger("ddgs").setLevel(logging.CRITICAL)
+logging.getLogger("ddgs.ddgs").setLevel(logging.CRITICAL)
+
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/122.0 Safari/537.36")
 
@@ -129,14 +134,18 @@ async def search_web(query: str, max_results: int = 6, enrich_top: int = 2) -> l
     if not q:
         return []
 
-    ddgs_res, bing_res = await asyncio.gather(
-        _run(_search_ddgs, q, max_results, timeout=4),
-        _run(_search_bing, q, max_results, timeout=7),
-    )
+    if config.WEBSEARCH_DDGS_ENABLED:
+        ddgs_res, bing_res = await asyncio.gather(
+            _run(_search_ddgs, q, max_results, timeout=4),
+            _run(_search_bing, q, max_results, timeout=7),
+        )
+        merged = (bing_res or []) + (ddgs_res or [])   # Bing 优先
+    else:
+        merged = (await _run(_search_bing, q, max_results, timeout=8)) or []
 
     results: list[dict] = []
     seen: set[str] = set()
-    for r in ((ddgs_res or []) + (bing_res or [])):
+    for r in merged:
         u = r.get("url", "")
         if u in seen:
             continue

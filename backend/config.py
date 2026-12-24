@@ -56,6 +56,8 @@ GRAPH_ENABLED = _env_bool("GRAPH_ENABLED", True)
 CRITIC_ENABLED = _env_bool("CRITIC_ENABLED", True)
 # 是否把深度研究/分析结论沉淀为长期记忆（额外一次 flash 压缩）
 MEMORY_ENABLED = _env_bool("MEMORY_ENABLED", True)
+# 联网搜索是否启用 ddgs（DuckDuckGo 等）；部分网络下会全引擎超时，默认只用 Bing RSS 回退
+WEBSEARCH_DDGS_ENABLED = _env_bool("WEBSEARCH_DDGS_ENABLED", False)
 
 # 抓取网络参数
 HTTP_TIMEOUT = 20          # 单次请求超时（秒）
