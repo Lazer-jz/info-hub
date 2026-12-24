@@ -11,7 +11,7 @@
   <script src="https://unpkg.com/autosize@6.0.1/dist/autosize.min.js"></script>
   <!-- split.js：笔记栏与内容区可拖拽分栏（nathancahill/Split.js，MIT） -->
   <script src="https://unpkg.com/split.js@1.6.5/dist/split.min.js"></script>
-  <link rel="stylesheet" href="/static/style.css?v=26" />
+  <link rel="stylesheet" href="/static/style.css?v=27" />
 </head>
 <body>
   <div id="app" v-cloak>
@@ -174,7 +174,7 @@
                 <span v-html="icon('message-square', 16)"></span> 对话
               </button>
               <div v-if="knowledgeEnabled || rankingEnabled || timelineEnabled" class="tab-more-wrap">
-                <button class="tab-more-btn" :class="{ active: ['knowledge','ranking','timeline'].includes(tab) }" @click="moreOpen = !moreOpen">
+                <button class="tab-more-btn" :class="{ active: ['knowledge','ranking','timeline','market'].includes(tab) }" @click="moreOpen = !moreOpen">
                   <span v-html="icon('ellipsis', 16)"></span> 更多
                 </button>
                 <div v-if="moreOpen" class="tab-more-menu">
@@ -186,6 +186,9 @@
                   </button>
                   <button v-if="timelineEnabled" @click="tab = 'timeline'; moreOpen = false">
                     <span v-html="icon('history', 15)"></span> 历史时间线
+                  </button>
+                  <button v-if="marketEnabled" @click="openMarket">
+                    <span v-html="icon('line-chart', 15)"></span> 数据分析
                   </button>
                 </div>
               </div>
@@ -381,6 +384,58 @@
               <span v-html="icon('search-x', 26)"></span>
               <span>未找到「{{ globalQuery }}」的相关结果。</span>
             </div>
+          </div>
+        </section>
+
+        <!-- 数据分析视图（宏观指标 + 股票走势，权威源 + 确定性指标） -->
+        <section v-if="!home" v-show="tab === 'market'" class="view">
+          <div class="section-title">
+            <span v-html="icon('line-chart', 16)"></span> 数据分析
+            <span class="section-count">权威数据源 · 确定性计算 · 误差小</span>
+          </div>
+
+          <div v-if="marketMsg" class="notice"><span v-html="icon('info', 15)"></span><span>{{ marketMsg }}</span></div>
+
+          <div class="market-indicators">
+            <div v-for="it in marketIndicators" :key="it.key" class="mi-card">
+              <template v-if="it.ok">
+                <div class="mi-name">{{ it.name }}</div>
+                <div class="mi-val">{{ it.summary.latest }}
+                  <span class="mi-chg" :class="it.summary.change_pct >= 0 ? 'up' : 'down'">{{ it.summary.change_pct >= 0 ? '+' : '' }}{{ it.summary.change_pct }}%</span>
+                </div>
+                <div class="mi-sub">区间 {{ it.summary.min }} ~ {{ it.summary.max }} · {{ it.dates.length }} 期</div>
+              </template>
+              <template v-else>
+                <div class="mi-name">{{ it.key }}</div>
+                <div class="mi-note">{{ it.note }}</div>
+              </template>
+            </div>
+          </div>
+
+          <div class="section-title"><span v-html="icon('trending-up', 16)"></span> 股票走势分析（A股）</div>
+          <div class="stock-box">
+            <input v-model="stockCode" @keyup.enter="analyzeStock" placeholder="股票代码，如 600519 / 000001" class="stock-input" />
+            <button class="btn-primary" @click="analyzeStock" :disabled="marketBusy">
+              <span v-html="icon(marketBusy ? 'loader' : 'play', 14, marketBusy ? 'spin' : '')"></span> 分析
+            </button>
+          </div>
+
+          <div v-if="stockData" class="stock-result">
+            <template v-if="stockData.ok">
+              <div class="stock-head">{{ stockData.code }} · 最新 {{ stockData.latest.close }}（{{ stockData.latest.trend }}）</div>
+              <div class="stock-grid">
+                <div class="stock-metric"><span>MA5</span>{{ stockData.latest.ma5 }}</div>
+                <div class="stock-metric"><span>MA20</span>{{ stockData.latest.ma20 }}</div>
+                <div class="stock-metric"><span>RSI14</span>{{ stockData.latest.rsi14 }}</div>
+                <div class="stock-metric"><span>20日动量</span>{{ stockData.latest.momentum20 }}%</div>
+                <div class="stock-metric"><span>20日波动率</span>{{ stockData.latest.volatility20 }}%</div>
+                <div class="stock-metric"><span>趋势斜率</span>{{ stockData.latest.slope }}</div>
+              </div>
+              <div class="stock-src">数据源：{{ stockData.source }}</div>
+            </template>
+            <template v-else>
+              <div class="stock-note">{{ stockData.note }}</div>
+            </template>
           </div>
         </section>
 
@@ -866,6 +921,6 @@
       </div>
     </div>
   </div>
-  <script src="/static/app.js?v=23"></script>
+  <script src="/static/app.js?v=24"></script>
 </body>
 </html>

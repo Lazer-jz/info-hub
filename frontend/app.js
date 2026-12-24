@@ -1880,6 +1880,11 @@ createApp({
     const githubLang = ref('all');
     const bioSearch = ref('');
     const politicsTimeline = ref(false);
+    const marketIndicators = ref([]);
+    const stockCode = ref('');
+    const stockData = ref(null);
+    const marketBusy = ref(false);
+    const marketMsg = ref('');
 
     const sessions = ref([]);
     const activeSession = ref('');
@@ -2030,6 +2035,7 @@ createApp({
       }
       return Object.entries(byDay).map(([date, items]) => ({ date, items }));
     });
+    const marketEnabled = computed(() => ['economy', 'finance', 'leading'].includes(current.value));
     const activeScenarioData = computed(() => {
       const list = (ranking.value && ranking.value.scenarios) || [];
       return list.find(s => s.id === activeScenario.value) || list[0] || null;
@@ -2531,6 +2537,40 @@ createApp({
       loadArticles();
     }
 
+    async function loadMarket() {
+      marketBusy.value = true;
+      marketMsg.value = '';
+      try {
+        const r = await api(`/api/${current.value}/market/indicators`);
+        marketIndicators.value = r.indicators || [];
+      } catch (e) {
+        marketMsg.value = '加载失败：' + e.message;
+      } finally {
+        marketBusy.value = false;
+      }
+    }
+
+    async function analyzeStock() {
+      const code = stockCode.value.trim();
+      if (!code || marketBusy.value) return;
+      marketBusy.value = true;
+      marketMsg.value = '';
+      stockData.value = null;
+      try {
+        stockData.value = await api(`/api/${current.value}/market/stock?code=${encodeURIComponent(code)}`);
+      } catch (e) {
+        marketMsg.value = '分析失败：' + e.message;
+      } finally {
+        marketBusy.value = false;
+      }
+    }
+
+    function openMarket() {
+      tab.value = 'market';
+      moreOpen.value = false;
+      loadMarket();
+    }
+
     async function send() {
       const q = question.value.trim();
       if (!q || streaming.value) return;
@@ -2818,6 +2858,7 @@ createApp({
       toolOpen, toolMode, toolInput, toolData, toolResult, toolBusy, runTool,
       moreOpen, digestMode, expandedArticles, toggleArticle, globalQuery, globalResults, globalBusy, globalSearched, runGlobalSearch, openGlobalSearch,
       indicators, setIndicator, githubRank, githubLang, githubLangs, displayedArticles, bioSearch, relatedBios, politicsTimeline, politicsTimelineGroups,
+      marketEnabled, marketIndicators, stockCode, stockData, marketBusy, marketMsg, loadMarket, analyzeStock, openMarket,
       pendingDelete, deletingSession, sessionMsg,
       notes, noteOpen, activeNoteId, noteContent, noteSaveState, noteEditor, contentArea,
       toggleNotes, newNote, openNote, onNoteInput, deleteNote, noteTitle, fmtNoteTime, noteSaveLabel, noteSaveClass,

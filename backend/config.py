@@ -60,6 +60,8 @@ MEMORY_ENABLED = _env_bool("MEMORY_ENABLED", True)
 WEBSEARCH_DDGS_ENABLED = _env_bool("WEBSEARCH_DDGS_ENABLED", False)
 # 对话联网搜索时，中文问题是否先翻译成英文关键词（额外一次 LLM 调用，较慢；Bing 支持中文，默认关）
 CHAT_QUERY_TRANSLATE = _env_bool("CHAT_QUERY_TRANSLATE", False)
+# 经济/股票数据分析（AKShare 权威数据源 + 确定性指标）；默认开，未安装 akshare 时接口返回提示
+MARKET_DATA_ENABLED = _env_bool("MARKET_DATA_ENABLED", True)
 
 # 抓取网络参数
 HTTP_TIMEOUT = 20          # 单次请求超时（秒）

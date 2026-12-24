@@ -1190,3 +1190,25 @@ a.rk-model-name:hover .rk-model-ext { color: var(--primary-2); }
 .bio-detail-related { margin-top: 13px; }
 .bio-related-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .bio-related-chips .bio-tag { cursor: pointer; }
+
+/* ---------- 数据分析（宏观指标 + 股票走势） ---------- */
+.market-indicators { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; margin-bottom: 20px; }
+.mi-card { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; }
+.mi-name { font-size: 13px; font-weight: 700; color: var(--muted); }
+.mi-val { font-size: 24px; font-weight: 800; color: #fff; margin: 6px 0 2px; }
+.mi-chg { font-size: 13px; font-weight: 700; margin-left: 8px; }
+.mi-chg.up { color: var(--success); }
+.mi-chg.down { color: var(--danger); }
+.mi-sub { font-size: 11px; color: var(--faint); }
+.mi-note { font-size: 12px; color: var(--faint); margin-top: 6px; }
+
+.stock-box { display: flex; gap: 10px; margin-bottom: 16px; }
+.stock-input { flex: 1; max-width: 320px; background: var(--panel2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 9px 12px; color: var(--text); font-size: 13px; outline: none; }
+.stock-input:focus { border-color: var(--primary); }
+.stock-result { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
+.stock-head { font-size: 15px; font-weight: 700; color: #fff; margin-bottom: 12px; }
+.stock-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
+.stock-metric { background: var(--panel2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; font-size: 16px; font-weight: 700; color: var(--text); }
+.stock-metric span { font-size: 11px; font-weight: 600; color: var(--muted); }
+.stock-src { margin-top: 12px; font-size: 11px; color: var(--faint); }
+.stock-note { font-size: 13px; color: var(--faint); }

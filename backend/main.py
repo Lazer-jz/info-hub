@@ -19,6 +19,7 @@ from . import ai_ranking, config, db, scheduler, summarizer
 from .fetchers import sources as source_fetchers
 from .agents import research, analysis, graph, quant
 from .agents.core import BudgetExceeded, NoApiKeyError
+from .analysis import market
 
 logging.basicConfig(
     level=logging.INFO,
@@ -355,6 +356,20 @@ async def api_deep_analysis(board_id: str, body: DeepResearchIn) -> StreamingRes
         yield "data: [DONE]\n\n"
 
     return StreamingResponse(gen(), media_type="text/event-stream")
+
+
+# ---------------- 经济/股票数据分析（权威数据源 + 确定性指标） ----------------
+
+@app.get("/api/{board_id}/market/indicators")
+async def api_market_indicators(board_id: str):
+    _check_board(board_id)
+    return {"indicators": [market.fetch_macro(k["key"]) for k in market.list_indicators()]}
+
+
+@app.get("/api/{board_id}/market/stock")
+async def api_market_stock(board_id: str, code: str = Query("")):
+    _check_board(board_id)
+    return market.fetch_stock(code)
 
 
 # ---------------- 全局搜索（跨板块） ----------------
