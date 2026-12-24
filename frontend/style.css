@@ -127,6 +127,7 @@ a:hover { text-decoration: underline; }
 /* ---------- 主区 ---------- */
 .main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .topbar {
+  position: relative; z-index: 30;
   padding: 15px 26px; border-bottom: 1px solid var(--border);
   display: flex; align-items: center; justify-content: space-between; gap: 16px;
   background: rgba(21,25,34,.7); backdrop-filter: blur(12px);
