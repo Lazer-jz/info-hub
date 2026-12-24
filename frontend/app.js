@@ -2163,6 +2163,7 @@ createApp({
       marketMsg.value = '';
       frameworkMsg.value = '';
       compareData.value = null;
+      depthFilter.value = 'all';
       await Promise.all([loadDigest(), loadArticles(), loadPlainExplain(), loadKnowledge(), loadRanking(), loadSessions(), loadSearchReq()]);
     }
 
