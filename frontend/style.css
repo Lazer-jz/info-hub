@@ -1,26 +1,26 @@
 /* ============================================================
    ONEPIECE — 极限战士（Ultramarines · 第十三军团）主题 UI
-   借鉴 Warhammer 40K「帝国哥特」视觉语言：
-   - 极限战士深蓝（Ultramarine Blue）+ 帝王金（Gold）+ 象牙白文字
+   借鉴 Warhammer 40K「帝国哥特 / Grimdark」视觉语言：
+   - 暗铁灰近黑底 + 哑金（Imperial Gold）+ 暖白文字
    - 标志：倒置的希腊字母欧米茄 Ω（极限战士战团徽记）
    - 座右铭：勇气与荣耀（Courage and Honour）
    - 图标统一使用 Lucide (26.6k★)
    ============================================================ */
 :root {
-  --bg: #0a0f2e;
-  --sidebar: #0c1337;
-  --panel: #101a4d;
-  --panel2: #16246b;
-  --panel3: #1d2f85;
-  --border: #2a3f9e;
-  --border-soft: #1c2a6b;
-  --text: #f0ead9;
-  --text-2: #d8d2c2;
-  --muted: #9a97bd;
-  --faint: #6a6a8f;
-  --primary: #d4af37;
-  --primary-2: #f0c84a;
-  --primary-soft: rgba(212,175,55,.15);
+  --bg: #0b0e14;
+  --sidebar: #0f131b;
+  --panel: #141a24;
+  --panel2: #1a212e;
+  --panel3: #222b3a;
+  --border: #2c3748;
+  --border-soft: #212b38;
+  --text: #e8e6df;
+  --text-2: #c9c7c0;
+  --muted: #8f9198;
+  --faint: #62656e;
+  --primary: #c9a24b;
+  --primary-2: #e0bd6e;
+  --primary-soft: rgba(201,162,75,.13);
   --success: #3fce9c;
   --success-soft: rgba(63,206,156,.13);
   --warning: #f2a93b;
@@ -38,8 +38,8 @@ body {
   margin: 0;
   font-family: "Inter", -apple-system, "Segoe UI", "Microsoft YaHei", Roboto, sans-serif;
   background:
-    radial-gradient(1200px 600px at 82% -10%, rgba(212,175,55,.10), transparent 55%),
-    radial-gradient(900px 520px at -8% 108%, rgba(33,71,164,.22), transparent 58%),
+    radial-gradient(1200px 600px at 82% -10%, rgba(201,162,75,.06), transparent 55%),
+    radial-gradient(900px 520px at -8% 108%, rgba(70,90,130,.14), transparent 58%),
     var(--bg);
   color: var(--text);
   font-size: 14px;
@@ -66,13 +66,18 @@ a:hover { text-decoration: underline; }
   width: 40px; height: 40px; border-radius: 11px; flex-shrink: 0;
   display: flex; align-items: center; justify-content: center;
   background: var(--panel2);
-  border: 1px solid rgba(212,175,55,.45);
-  box-shadow: inset 0 0 14px rgba(33,71,164,.5);
+  border: 1px solid var(--border);
 }
 .brand-title { font-weight: 700; font-size: 15.5px; letter-spacing: .2px; }
 .brand-sub { color: var(--muted); font-size: 11px; margin-top: 3px; letter-spacing: .5px; }
-.um-emblem { width: 22px; height: 22px; display: block; }
-.um-emblem-lg { width: 28px; height: 28px; display: block; }
+.um-omega {
+  font-family: Georgia, "Times New Roman", "Songti SC", "SimSun", serif;
+  font-size: 24px; line-height: 1; font-weight: 700;
+  color: var(--primary-2);
+  transform: rotate(180deg);
+  display: inline-block;
+}
+.um-omega-lg { font-size: 30px; }
 .um-motto { color: var(--primary-2); font-size: .8em; letter-spacing: .1em; margin-left: 8px; font-weight: 500; }
 
 .status-bar, .cost-bar {
@@ -795,8 +800,7 @@ a.rk-model-name:hover .rk-model-ext { color: var(--primary-2); }
   width: 48px; height: 48px; border-radius: 14px; flex-shrink: 0;
   display: flex; align-items: center; justify-content: center;
   background: var(--panel2);
-  border: 1px solid rgba(212,175,55,.5);
-  box-shadow: inset 0 0 16px rgba(33,71,164,.55);
+  border: 1px solid var(--border);
 }
 .home-title h1 { margin: 0; font-size: 21px; font-weight: 700; letter-spacing: .3px; }
 .home-title p { margin: 4px 0 0; font-size: 12.5px; color: var(--muted); }
