@@ -11,7 +11,7 @@
   <script src="https://cdn.jsdelivr.net/npm/autosize@6.0.1/dist/autosize.min.js"></script>
   <!-- split.js：笔记栏与内容区可拖拽分栏（nathancahill/Split.js，MIT） -->
   <script src="https://cdn.jsdelivr.net/npm/split.js@1.6.5/dist/split.min.js"></script>
-  <link rel="stylesheet" href="/static/style.css?v=32" />
+  <link rel="stylesheet" href="/static/style.css?v=33" />
 </head>
 <body>
   <div id="app" v-cloak>
@@ -523,14 +523,19 @@
             <div v-for="m in mentalModels" :key="m.id" class="mm-card">
               <div class="mm-name">{{ m.name }}</div>
               <div class="mm-summary">{{ m.summary }}</div>
+              <div class="mm-origin" v-if="m.origin">出处：{{ m.origin }}</div>
+              <div class="mm-when" v-if="m.when">适用：{{ m.when }}</div>
             </div>
           </div>
           <div class="section-title" style="margin-top:18px">
             <span v-html="icon('layout', 16)"></span> 全部分析框架（共 {{ allFrameworks.length }} 个）
           </div>
           <div class="mm-grid">
-            <div v-for="f in allFrameworks" :key="f.id" class="mm-card mm-fw">
+            <div v-for="f in allFrameworks" :key="f.id" class="mm-card">
               <div class="mm-name">{{ f.name }}</div>
+              <div class="mm-summary">{{ f.summary }}</div>
+              <div class="mm-origin" v-if="f.origin">出处：{{ f.origin }}</div>
+              <div class="mm-when" v-if="f.when">适用：{{ f.when }}</div>
             </div>
           </div>
         </section>

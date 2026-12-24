@@ -242,8 +242,8 @@ async def api_generate_domain_framework(board_id: str) -> dict[str, Any]:
 
 @app.get("/api/frameworks")
 async def api_frameworks():
-    from .agents.frameworks import FRAMEWORKS
-    return {"frameworks": [{"id": k, "name": v["name"]} for k, v in FRAMEWORKS.items()]}
+    from .agents.frameworks import ALL_FRAMEWORKS_META
+    return {"frameworks": ALL_FRAMEWORKS_META}
 
 
 @app.get("/api/mental-models")
