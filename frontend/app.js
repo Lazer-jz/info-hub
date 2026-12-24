@@ -1885,6 +1885,9 @@ createApp({
     const stockData = ref(null);
     const marketBusy = ref(false);
     const marketMsg = ref('');
+    const framework = ref(null);
+    const busyFramework = ref(false);
+    const frameworkMsg = ref('');
 
     const sessions = ref([]);
     const activeSession = ref('');
@@ -2583,6 +2586,35 @@ createApp({
       }).join(' ');
     }
 
+    async function loadFramework() {
+      framework.value = null;
+      frameworkMsg.value = '';
+      try {
+        framework.value = await api(`/api/${current.value}/domain-framework`);
+      } catch (e) {
+        frameworkMsg.value = '加载失败：' + e.message;
+      }
+    }
+
+    async function genFramework() {
+      if (busyFramework.value) return;
+      busyFramework.value = true;
+      frameworkMsg.value = '';
+      try {
+        framework.value = await api(`/api/${current.value}/domain-framework`, { method: 'POST' });
+      } catch (e) {
+        frameworkMsg.value = '生成失败：' + e.message;
+      } finally {
+        busyFramework.value = false;
+      }
+    }
+
+    function openFramework() {
+      tab.value = 'framework';
+      moreOpen.value = false;
+      loadFramework();
+    }
+
     async function send() {
       const q = question.value.trim();
       if (!q || streaming.value) return;
@@ -2872,6 +2904,7 @@ createApp({
       indicators, setIndicator, githubRank, githubLang, githubLangs, displayedArticles, bioSearch, relatedBios, politicsTimeline, politicsTimelineGroups,
       marketEnabled, marketIndicators, stockCode, stockData, marketBusy, marketMsg, loadMarket, analyzeStock, openMarket,
       linePoints,
+      framework, busyFramework, frameworkMsg, loadFramework, genFramework, openFramework,
       pendingDelete, deletingSession, sessionMsg,
       notes, noteOpen, activeNoteId, noteContent, noteSaveState, noteEditor, contentArea,
       toggleNotes, newNote, openNote, onNoteInput, deleteNote, noteTitle, fmtNoteTime, noteSaveLabel, noteSaveClass,

@@ -423,6 +423,74 @@ async def generate_knowledge_points(board_id: str) -> dict | None:
         return None
 
 
+# ---------- 领域认知框架（底层逻辑 / 发展脉络 / 难点 / 路径 / 核心概念） ----------
+
+DOMAIN_MENTOR_SYSTEM = """你是「领域认知导师」。目标：帮一个外行快速抓住某领域的底层逻辑与发展脉络，做到「由表及里、由点到面」，避免被热点带偏方向。
+
+【难度定位】外行能听懂：先讲人话，再给术语；不要求深入，但一定要讲清「为什么」。
+
+【输出结构】严格输出 JSON（不要多余文字、不要 markdown 代码块）：
+{
+  "一句话定位": "string，这个领域在解决什么根本问题（30 字内）",
+  "底层逻辑": "string，驱动该领域运行的第一性原理/核心机制（2-3 句）",
+  "核心原理": ["string，2-4 条核心原理"],
+  "发展脉络": [{"时期": "string", "关键事件": "string", "意义": "string"}],
+  "过往难点": [{"难点": "string", "如何突破": "string"}],
+  "当前阶段": "string，该领域目前处在发展路径的哪个位置（一句话）",
+  "发展路径": ["string，大致发展路径/趋势，2-4 条"],
+  "核心概念": [{"名词": "string", "通俗解释": "string", "为什么重要": "string"}]
+}
+
+【硬性约束】
+- 只依据给定材料与通用学科常识归纳，不编造具体事实、数字、人名、事件。
+- 发展脉络若材料不足以精确到年份，用「早期/近十年/当前」等模糊分期，不要虚构时间点。
+- 「核心概念」是「由点及面」的起点：挑 5-8 个最关键术语，通俗解释并说明它为何是理解该领域的关键。
+- 政治类板块只做客观知识归纳，禁止立场评价。
+- 材料不足时，在「底层逻辑」里写「材料有限，暂无法深入」，不要硬凑。"""
+
+
+async def generate_domain_framework(board_id: str) -> dict | None:
+    """生成领域认知框架（底层逻辑/发展脉络/难点/路径/核心概念），结构化入库。"""
+    board = config.BOARD_MAP[board_id]
+    digest = db.latest_digest(board_id)
+    articles = db.list_articles(board_id, limit=25, min_importance=0)
+    if not digest and not articles:
+        return None
+    parts = []
+    if digest and digest.get("content"):
+        parts.append("【最新简报】\n" + digest["content"][:3000])
+    if articles:
+        lines = [f"[{i}] {a['title']}（{a['source_name']}）" for i, a in enumerate(articles[:15], 1)]
+        parts.append("【近期资讯标题】\n" + "\n".join(lines))
+    user = f"板块：{board['name']}\n\n" + "\n\n".join(parts) + "\n\n请为该领域生成认知框架，严格按 JSON 输出。"
+
+    def _parse(text: str) -> dict:
+        text = (text or "").strip()
+        if text.startswith("```"):
+            text = text.split("```", 2)[1]
+            if text.startswith("json"):
+                text = text[4:]
+            text = text.strip()
+        obj = json.loads(text)
+        if not isinstance(obj, dict):
+            raise ValueError("领域认知 JSON 结构不合法")
+        return obj
+
+    digest_id = digest["id"] if digest else None
+    try:
+        raw = await _chat(
+            [{"role": "system", "content": DOMAIN_MENTOR_SYSTEM}, {"role": "user", "content": user}],
+            model=config.DEEPSEEK_REASONER_MODEL, temperature=0.3, max_tokens=5000,
+            json_mode=True, thinking="enabled",
+        )
+        obj = _parse(raw)
+        db.save_domain_framework(board_id, digest_id, json.dumps(obj, ensure_ascii=False))
+        return obj
+    except Exception as e:  # noqa: BLE001
+        log.error("生成领域认知失败 %s: %s", board_id, e)
+        return None
+
+
 # ---------- AI 场景排行更新 ----------
 
 RANKING_SYSTEM = """你是严谨的 AI 行业评测编辑，负责更新「AI 场景排行」。你会收到：

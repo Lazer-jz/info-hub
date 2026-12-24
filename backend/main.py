@@ -198,6 +198,32 @@ async def api_generate_knowledge_points(board_id: str) -> dict[str, Any]:
     return {"ok": True, **obj}
 
 
+@app.get("/api/{board_id}/domain-framework")
+async def api_domain_framework(board_id: str) -> dict[str, Any]:
+    """取该板块的领域认知框架；stale=True 表示简报已更新、框架可能过期。"""
+    _check_board(board_id)
+    item = db.latest_domain_framework(board_id)
+    if not item:
+        return {"content": None, "message": "暂无领域认知框架，请点击生成"}
+    try:
+        obj = json.loads(item["content"])
+    except (json.JSONDecodeError, TypeError):
+        obj = {"底层逻辑": "领域认知数据解析失败"}
+    obj["created_at"] = item["created_at"]
+    obj["stale"] = (item.get("digest_id") != item.get("current_digest_id"))
+    return obj
+
+
+@app.post("/api/{board_id}/domain-framework")
+async def api_generate_domain_framework(board_id: str) -> dict[str, Any]:
+    """基于最新简报与资讯，生成领域认知框架。"""
+    _check_board(board_id)
+    obj = await summarizer.generate_domain_framework(board_id)
+    if not obj:
+        raise HTTPException(400, "生成失败：该板块暂无材料或 DeepSeek 调用失败")
+    return {"ok": True, **obj}
+
+
 def _ranking_response(board_id: str) -> dict[str, Any]:
     """组装排行响应：优先返回 AI 更新后入库的版本，否则返回内置快照。"""
     seed = ai_ranking.get_ranking()

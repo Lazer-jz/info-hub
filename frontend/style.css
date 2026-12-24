@@ -1221,3 +1221,30 @@ a.rk-model-name:hover .rk-model-ext { color: var(--primary-2); }
 .sig-risk { color: #d97706; background: rgba(217,119,6,.12); border-color: rgba(217,119,6,.35); }
 .sig-opportunity { color: #16a34a; background: rgba(22,163,74,.12); border-color: rgba(22,163,74,.35); }
 .stock-chart { width: 100%; height: 160px; margin-top: 14px; display: block; }
+
+/* ---------- 领域认知框架 ---------- */
+.fw-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 16px; }
+.fw-title { display: flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 700; color: var(--text); }
+.fw-title svg { color: var(--primary-2); }
+.fw-sub { font-size: 12.5px; color: var(--muted); flex: 1; }
+.fw-body { display: flex; flex-direction: column; gap: 18px; }
+.fw-block { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 18px; }
+.fw-label { display: flex; align-items: center; gap: 7px; font-size: 14px; font-weight: 700; color: var(--text); margin-bottom: 10px; }
+.fw-label svg { color: var(--primary-2); }
+.fw-pos { font-size: 15px; font-weight: 700; color: #fff; }
+.fw-text { margin: 0; font-size: 13.5px; color: var(--text-2); line-height: 1.8; }
+.fw-list { margin: 8px 0 0; padding-left: 18px; }
+.fw-list li { font-size: 13px; color: var(--text-2); line-height: 1.7; margin: 3px 0; }
+.fw-milestone { display: flex; gap: 12px; margin-bottom: 10px; }
+.fw-era { flex-shrink: 0; min-width: 72px; font-size: 12px; font-weight: 700; color: var(--primary-2); background: var(--panel2); border: 1px solid var(--border); border-radius: 6px; padding: 3px 8px; text-align: center; align-self: flex-start; }
+.fw-m-body b { font-size: 13px; color: var(--text); }
+.fw-m-body div { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+.fw-diff { font-size: 13px; color: var(--text-2); margin-bottom: 8px; line-height: 1.6; }
+.fw-arrow { color: var(--primary-2); margin: 0 8px; }
+.fw-path { margin: 8px 0 0; padding-left: 18px; }
+.fw-path li { font-size: 13px; color: var(--text-2); line-height: 1.7; margin: 4px 0; }
+.fw-concept { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; padding: 8px 0; border-bottom: 1px dashed var(--border); }
+.fw-concept:last-child { border-bottom: none; }
+.fw-concept-name { font-size: 13.5px; font-weight: 700; color: #fff; min-width: 90px; }
+.fw-concept-explain { font-size: 13px; color: var(--text-2); flex: 1; line-height: 1.6; }
+.fw-concept-why { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; color: var(--primary-2); }

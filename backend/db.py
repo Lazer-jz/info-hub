@@ -74,6 +74,14 @@ CREATE TABLE IF NOT EXISTS knowledge_points (
     created_at TEXT NOT NULL
 );
 
+-- 领域认知框架：每个板块一条（JSON），关联到生成时的简报 id
+CREATE TABLE IF NOT EXISTS domain_frameworks (
+    board_id   TEXT PRIMARY KEY,
+    digest_id  INTEGER,
+    content    TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
 -- AI 场景排行：AI 结合最新资讯更新后的排行（JSON）；无记录时使用内置快照
 CREATE TABLE IF NOT EXISTS ai_ranking (
     board_id   TEXT PRIMARY KEY,
@@ -510,6 +518,31 @@ def latest_knowledge_points(board_id: str) -> dict | None:
             """SELECT k.*,
                       (SELECT id FROM digests WHERE board_id=k.board_id ORDER BY id DESC LIMIT 1) AS current_digest_id
                FROM knowledge_points k WHERE k.board_id=?""",
+            (board_id,),
+        ).fetchone()
+    return dict(row) if row else None
+
+
+def save_domain_framework(board_id: str, digest_id: int | None, content: str) -> None:
+    """覆盖式保存某板块的领域认知框架（每板块只保留最新一条）。"""
+    with _write_lock, connect() as conn:
+        conn.execute(
+            """INSERT INTO domain_frameworks(board_id, digest_id, content, created_at)
+               VALUES (?,?,?,?)
+               ON CONFLICT(board_id) DO UPDATE SET
+                 digest_id=excluded.digest_id, content=excluded.content, created_at=excluded.created_at""",
+            (board_id, digest_id, content, _now()),
+        )
+        conn.commit()
+
+
+def latest_domain_framework(board_id: str) -> dict | None:
+    """取领域认知框架，并附带当前最新简报 id，供前端判断是否过期。"""
+    with read_conn() as conn:
+        row = conn.execute(
+            """SELECT f.*,
+                      (SELECT id FROM digests WHERE board_id=f.board_id ORDER BY id DESC LIMIT 1) AS current_digest_id
+               FROM domain_frameworks f WHERE f.board_id=?""",
             (board_id,),
         ).fetchone()
     return dict(row) if row else None

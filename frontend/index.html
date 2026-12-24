@@ -11,7 +11,7 @@
   <script src="https://unpkg.com/autosize@6.0.1/dist/autosize.min.js"></script>
   <!-- split.js：笔记栏与内容区可拖拽分栏（nathancahill/Split.js，MIT） -->
   <script src="https://unpkg.com/split.js@1.6.5/dist/split.min.js"></script>
-  <link rel="stylesheet" href="/static/style.css?v=28" />
+  <link rel="stylesheet" href="/static/style.css?v=29" />
 </head>
 <body>
   <div id="app" v-cloak>
@@ -174,10 +174,13 @@
                 <span v-html="icon('message-square', 16)"></span> 对话
               </button>
               <div v-if="knowledgeEnabled || rankingEnabled || timelineEnabled" class="tab-more-wrap">
-                <button class="tab-more-btn" :class="{ active: ['knowledge','ranking','timeline','market'].includes(tab) }" @click="moreOpen = !moreOpen">
+                <button class="tab-more-btn" :class="{ active: ['knowledge','ranking','timeline','market','framework'].includes(tab) }" @click="moreOpen = !moreOpen">
                   <span v-html="icon('ellipsis', 16)"></span> 更多
                 </button>
                 <div v-if="moreOpen" class="tab-more-menu">
+                  <button v-if="!biographyEnabled" @click="openFramework">
+                    <span v-html="icon('graduation-cap', 15)"></span> 领域认知
+                  </button>
                   <button v-if="knowledgeEnabled" @click="tab = 'knowledge'; moreOpen = false">
                     <span v-html="icon('graduation-cap', 15)"></span> 学科学习
                   </button>
@@ -445,6 +448,74 @@
             <template v-else>
               <div class="stock-note">{{ stockData.note }}</div>
             </template>
+          </div>
+        </section>
+
+        <!-- 领域认知框架视图（底层逻辑 / 发展脉络 / 难点 / 路径 / 核心概念） -->
+        <section v-if="!home" v-show="tab === 'framework'" class="view">
+          <div class="fw-head">
+            <span class="fw-title"><span v-html="icon('graduation-cap', 18)"></span> 领域认知框架</span>
+            <span class="fw-sub">由表及里 · 由点到面 · 抓住底层逻辑与发展路径</span>
+            <button class="btn-primary" @click="genFramework" :disabled="busyFramework">
+              <span v-html="icon(busyFramework ? 'loader' : (framework && framework.底层逻辑 ? 'refresh-cw' : 'sparkles'), 15, busyFramework ? 'spin' : '')"></span>
+              {{ busyFramework ? '生成中…' : (framework && framework.底层逻辑 ? '重新生成' : '生成框架') }}
+            </button>
+          </div>
+
+          <div v-if="frameworkMsg" class="notice"><span v-html="icon('info', 15)"></span><span>{{ frameworkMsg }}</span></div>
+
+          <div v-if="framework && framework.底层逻辑" class="fw-body">
+            <div v-if="framework.stale" class="explain-stale"><span v-html="icon('triangle-alert', 14)"></span> 简报已更新，本框架基于旧内容，建议点「重新生成」。</div>
+
+            <div class="fw-block">
+              <div class="fw-label"><span v-html="icon('target', 15)"></span> 一句话定位</div>
+              <div class="fw-pos">{{ framework.一句话定位 }}</div>
+            </div>
+
+            <div class="fw-block">
+              <div class="fw-label"><span v-html="icon('lightbulb', 15)"></span> 底层逻辑</div>
+              <p class="fw-text">{{ framework.底层逻辑 }}</p>
+              <ul v-if="framework.核心原理 && framework.核心原理.length" class="fw-list">
+                <li v-for="(p, i) in framework.核心原理" :key="i">{{ p }}</li>
+              </ul>
+            </div>
+
+            <div class="fw-block">
+              <div class="fw-label"><span v-html="icon('history', 15)"></span> 发展脉络</div>
+              <div v-for="(m, i) in (framework.发展脉络 || [])" :key="i" class="fw-milestone">
+                <span class="fw-era">{{ m.时期 }}</span>
+                <div class="fw-m-body"><b>{{ m.关键事件 }}</b><div>{{ m.意义 }}</div></div>
+              </div>
+            </div>
+
+            <div class="fw-block">
+              <div class="fw-label"><span v-html="icon('wrench', 15)"></span> 过往难点</div>
+              <div v-for="(d, i) in (framework.过往难点 || [])" :key="i" class="fw-diff">
+                <b>{{ d.难点 }}</b><span class="fw-arrow">→</span>{{ d.如何突破 }}
+              </div>
+            </div>
+
+            <div class="fw-block">
+              <div class="fw-label"><span v-html="icon('map', 15)"></span> 当前阶段与发展路径</div>
+              <p class="fw-text">{{ framework.当前阶段 }}</p>
+              <ol v-if="framework.发展路径 && framework.发展路径.length" class="fw-path">
+                <li v-for="(s, i) in framework.发展路径" :key="i">{{ s }}</li>
+              </ol>
+            </div>
+
+            <div class="fw-block">
+              <div class="fw-label"><span v-html="icon('book-open', 15)"></span> 核心概念（由点及面）</div>
+              <div v-for="(c, i) in (framework.核心概念 || [])" :key="i" class="fw-concept">
+                <span class="fw-concept-name">{{ c.名词 }}</span>
+                <span class="fw-concept-explain">{{ c.通俗解释 }}</span>
+                <span v-if="c.为什么重要" class="fw-concept-why"><span v-html="icon('lightbulb', 12)"></span> {{ c.为什么重要 }}</span>
+              </div>
+            </div>
+          </div>
+
+          <div v-else-if="framework" class="empty-card">
+            <span v-html="icon('graduation-cap', 26)"></span>
+            <span>{{ framework.message || '暂无领域认知框架，点上方「生成框架」。' }}</span>
           </div>
         </section>
 
@@ -930,6 +1001,6 @@
       </div>
     </div>
   </div>
-  <script src="/static/app.js?v=25"></script>
+  <script src="/static/app.js?v=26"></script>
 </body>
 </html>
