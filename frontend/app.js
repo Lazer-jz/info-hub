@@ -1863,6 +1863,13 @@ createApp({
     const busy = ref(false);
     const busyAll = ref(false);
     const msg = ref('');
+    const moreOpen = ref(false);
+    const digestMode = ref('expert');   // 'expert' | 'plain'
+    const expandedArticles = ref({});   // id -> bool
+    const globalQuery = ref('');
+    const globalResults = ref([]);
+    const globalBusy = ref(false);
+    const globalSearched = ref(false);
 
     const sessions = ref([]);
     const activeSession = ref('');
@@ -1871,8 +1878,7 @@ createApp({
       const streaming = ref(false);
       const streamText = ref('');
       const webSearch = ref(false);
-      const deepResearch = ref(false);
-      const deepAnalysis = ref(false);
+      const chatMode = ref('chat');     // 'chat' | 'research' | 'analysis'
       const toolOpen = ref(false);
       const toolMode = ref('graph');
       const toolInput = ref('');
@@ -2039,6 +2045,8 @@ createApp({
       openNoun.value = '';
       searchReqOpen.value = false;
       searchReqMsg.value = '';
+      digestMode.value = 'expert';
+      moreOpen.value = false;
       await Promise.all([loadDigest(), loadArticles(), loadPlainExplain(), loadKnowledge(), loadRanking(), loadSessions(), loadSearchReq()]);
     }
 
@@ -2431,16 +2439,42 @@ createApp({
       }
     }
 
+    function toggleArticle(id) {
+      expandedArticles.value[id] = !expandedArticles.value[id];
+    }
+
+    async function runGlobalSearch() {
+      const q = globalQuery.value.trim();
+      if (!q || globalBusy.value) return;
+      globalBusy.value = true;
+      globalSearched.value = true;
+      try {
+        const r = await api(`/api/search?q=${encodeURIComponent(q)}`);
+        globalResults.value = r.results || [];
+      } catch (e) {
+        globalResults.value = [];
+        msg.value = '搜索失败：' + e.message;
+      } finally {
+        globalBusy.value = false;
+      }
+    }
+
+    function openGlobalSearch() {
+      home.value = false;
+      tab.value = 'search';
+      runGlobalSearch();
+    }
+
     async function send() {
       const q = question.value.trim();
       if (!q || streaming.value) return;
-      if (deepAnalysis.value || deepResearch.value) {
+      if (chatMode.value !== 'chat') {
         if (!activeSession.value) {
           try { await newSession(); } catch (e) { sessionMsg.value = '创建对话失败：' + e.message; return; }
         }
         messages.value.push({ role: 'user', content: q });
         question.value = '';
-        if (deepAnalysis.value) await sendDeepAnalysis(q);
+        if (chatMode.value === 'analysis') await sendDeepAnalysis(q);
         else await sendDeepResearch(q);
         return;
       }
@@ -2714,8 +2748,9 @@ createApp({
       worldTree, boardGroups, goHome, branchPath, nodeStyle, levelStyle,
       articles, digest, plainExplain, busyExplain, knowledge, busyKnowledge, openNoun, ranking, activeScenario, activeScenarioData, scenarioGroups, busyRanking, rankingMsg, activeMilestone, bioEra, bioCategory, activeBio,
       keyword, minImportance, sortOrder, busy, busyAll, msg,
-      sessions, activeSession, activeSessionTitle, messages, question, streaming, streamText, webSearch, deepResearch, deepAnalysis, msgBox,
+      sessions, activeSession, activeSessionTitle, messages, question, streaming, streamText, webSearch, chatMode, msgBox,
       toolOpen, toolMode, toolInput, toolData, toolResult, toolBusy, runTool,
+      moreOpen, digestMode, expandedArticles, toggleArticle, globalQuery, globalResults, globalBusy, globalSearched, runGlobalSearch, openGlobalSearch,
       pendingDelete, deletingSession, sessionMsg,
       notes, noteOpen, activeNoteId, noteContent, noteSaveState, noteEditor, contentArea,
       toggleNotes, newNote, openNote, onNoteInput, deleteNote, noteTitle, fmtNoteTime, noteSaveLabel, noteSaveClass,

@@ -1134,3 +1134,28 @@ a.rk-model-name:hover .rk-model-ext { color: var(--primary-2); }
 .tool-input:focus { border-color: var(--primary); }
 .tool-input::placeholder { color: var(--faint); }
 .tool-result { margin: 0; padding: 10px 12px; background: var(--panel2); border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text-2); font-size: 12px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; max-height: 240px; overflow: auto; }
+
+/* ---------- 简洁化：全局搜索 / 更多菜单 / 简报切换 / 资讯折叠 / 对话模式 ---------- */
+.gsearch { display: flex; align-items: center; gap: 6px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 7px 12px; width: 180px; }
+.gsearch-icon { color: var(--muted); display: flex; }
+.gsearch input { flex: 1; min-width: 0; background: transparent; border: none; outline: none; color: var(--text); font-size: 13px; }
+.gsearch input::placeholder { color: var(--faint); }
+
+.tab-more-wrap { position: relative; }
+.tab-more-btn { display: flex; align-items: center; gap: 6px; background: transparent; border: none; color: var(--text-2); padding: 8px 12px; font-size: 13.5px; cursor: pointer; border-radius: var(--radius-sm); }
+.tab-more-btn:hover, .tab-more-btn.active { color: var(--primary-2); background: var(--panel2); }
+.tab-more-menu { position: absolute; top: 100%; right: 0; min-width: 150px; background: var(--panel2); border: 1px solid var(--border); border-radius: var(--radius-sm); box-shadow: 0 8px 24px rgba(0,0,0,.4); padding: 4px; z-index: 20; display: flex; flex-direction: column; }
+.tab-more-menu button { display: flex; align-items: center; gap: 8px; background: transparent; border: none; color: var(--text-2); padding: 8px 10px; font-size: 13px; border-radius: 6px; cursor: pointer; text-align: left; }
+.tab-more-menu button:hover { background: var(--panel3); color: var(--text); }
+
+.digest-switch { display: flex; background: var(--panel3); border-radius: 8px; padding: 2px; }
+.digest-switch button { background: transparent; border: none; color: var(--muted); font-size: 12px; padding: 5px 12px; border-radius: 6px; cursor: pointer; }
+.digest-switch button.on { background: var(--primary); color: #fff; }
+
+.article { cursor: pointer; }
+.article-chevron { color: var(--faint); margin-left: auto; display: flex; }
+
+.chat-mode { display: flex; align-items: center; gap: 6px; background: var(--panel); border: 1px solid var(--border); border-radius: 999px; padding: 5px 10px; color: var(--muted); }
+.chat-mode select { background: transparent; border: none; outline: none; color: var(--text); font-size: 12.5px; cursor: pointer; }
+
+.gboard-chip { background: var(--primary-soft); color: var(--primary-2); font-size: 11px; padding: 1px 8px; border-radius: 999px; flex-shrink: 0; cursor: pointer; }

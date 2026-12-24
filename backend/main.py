@@ -357,6 +357,19 @@ async def api_deep_analysis(board_id: str, body: DeepResearchIn) -> StreamingRes
     return StreamingResponse(gen(), media_type="text/event-stream")
 
 
+# ---------------- 全局搜索（跨板块） ----------------
+
+@app.get("/api/search")
+async def api_search(q: str = Query(""), limit: int = Query(50, ge=1, le=200)):
+    kw = (q or "").strip()
+    if not kw:
+        return {"query": kw, "results": []}
+    results = db.search_articles(kw, limit=limit)
+    for a in results:
+        a["board_name"] = config.BOARD_MAP.get(a.get("board_id"), {}).get("name", a.get("board_id"))
+    return {"query": kw, "results": results}
+
+
 # ---------------- 知识图谱（Graph 关联官） ----------------
 
 @app.get("/api/{board_id}/graph")

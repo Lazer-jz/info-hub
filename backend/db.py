@@ -392,6 +392,33 @@ def list_articles(board_id: str, limit: int = 60, min_importance: float = 0,
     return [_attach_authority(_decode_article(dict(r))) for r in rows]
 
 
+def search_articles(keyword: str, limit: int = 50) -> list[dict]:
+    """跨板块全文搜索（标题/摘要/正文）：FTS5 命中则走 FTS，短词/未命中回退 LIKE。"""
+    kw = (keyword or "").strip()
+    if not kw:
+        return []
+    order_sql = "a.importance DESC, a.published_at DESC, a.id DESC"
+    with read_conn() as conn:
+        rows: list[sqlite3.Row] = []
+        if len(kw) >= 3:
+            try:
+                rows = conn.execute(
+                    f"""SELECT a.* FROM articles a JOIN articles_fts f ON f.rowid = a.id
+                       WHERE articles_fts MATCH ? ORDER BY {order_sql} LIMIT ?""",
+                    (_fts_query(kw), limit),
+                ).fetchall()
+            except sqlite3.OperationalError:
+                rows = []
+        if not rows:
+            like = f"%{kw}%"
+            rows = conn.execute(
+                f"""SELECT * FROM articles WHERE title LIKE ? OR summary LIKE ? OR content LIKE ?
+                   ORDER BY {order_sql.replace('a.', '')} LIMIT ?""",
+                (like, like, like, limit),
+            ).fetchall()
+    return [_attach_authority(_decode_article(dict(r))) for r in rows]
+
+
 def _fts_query(keyword: str) -> str:
     """把用户输入包成字面短语，避免 MATCH 语法报错。"""
     kw = keyword.strip().replace('"', '""')

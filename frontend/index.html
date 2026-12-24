@@ -11,7 +11,7 @@
   <script src="https://unpkg.com/autosize@6.0.1/dist/autosize.min.js"></script>
   <!-- split.js：笔记栏与内容区可拖拽分栏（nathancahill/Split.js，MIT） -->
   <script src="https://unpkg.com/split.js@1.6.5/dist/split.min.js"></script>
-  <link rel="stylesheet" href="/static/style.css?v=24" />
+  <link rel="stylesheet" href="/static/style.css?v=25" />
 </head>
 <body>
   <div id="app" v-cloak>
@@ -159,25 +159,36 @@
             </div>
           </div>
           <div class="topbar-right">
+            <div class="gsearch">
+              <span class="gsearch-icon" v-html="icon('search', 15)"></span>
+              <input v-model="globalQuery" @keyup.enter="openGlobalSearch" placeholder="全局搜索…" />
+            </div>
             <div class="tabs">
-              <button v-if="!biographyEnabled" :class="{ active: tab === 'digest' }" @click="tab = 'digest'">
-                <span v-html="icon('newspaper', 16)"></span> 资讯简报
+              <button v-if="!biographyEnabled" :class="{ active: tab === 'digest' }" @click="tab = 'digest'; moreOpen = false">
+                <span v-html="icon('newspaper', 16)"></span> 简报
               </button>
-              <button v-if="biographyEnabled" :class="{ active: tab === 'bio' }" @click="tab = 'bio'">
+              <button v-if="biographyEnabled" :class="{ active: tab === 'bio' }" @click="tab = 'bio'; moreOpen = false">
                 <span v-html="icon('id-card', 16)"></span> 传记
               </button>
-              <button v-if="knowledgeEnabled" :class="{ active: tab === 'knowledge' }" @click="tab = 'knowledge'">
-                <span v-html="icon('graduation-cap', 16)"></span> 学科学习
+              <button :class="{ active: tab === 'chat' }" @click="tab = 'chat'; moreOpen = false">
+                <span v-html="icon('message-square', 16)"></span> 对话
               </button>
-              <button v-if="rankingEnabled" :class="{ active: tab === 'ranking' }" @click="tab = 'ranking'">
-                <span v-html="icon('trophy', 16)"></span> AI 排行
-              </button>
-              <button v-if="timelineEnabled" :class="{ active: tab === 'timeline' }" @click="tab = 'timeline'">
-                <span v-html="icon('history', 16)"></span> 历史
-              </button>
-              <button :class="{ active: tab === 'chat' }" @click="tab = 'chat'">
-                <span v-html="icon('message-square', 16)"></span> AI 对话
-              </button>
+              <div v-if="knowledgeEnabled || rankingEnabled || timelineEnabled" class="tab-more-wrap">
+                <button class="tab-more-btn" :class="{ active: ['knowledge','ranking','timeline'].includes(tab) }" @click="moreOpen = !moreOpen">
+                  <span v-html="icon('ellipsis', 16)"></span> 更多
+                </button>
+                <div v-if="moreOpen" class="tab-more-menu">
+                  <button v-if="knowledgeEnabled" @click="tab = 'knowledge'; moreOpen = false">
+                    <span v-html="icon('graduation-cap', 15)"></span> 学科学习
+                  </button>
+                  <button v-if="rankingEnabled" @click="tab = 'ranking'; moreOpen = false">
+                    <span v-html="icon('trophy', 15)"></span> AI 排行
+                  </button>
+                  <button v-if="timelineEnabled" @click="tab = 'timeline'; moreOpen = false">
+                    <span v-html="icon('history', 15)"></span> 历史时间线
+                  </button>
+                </div>
+              </div>
             </div>
             <button class="btn-note" @click="toggleNotes" :title="noteOpen ? '关闭笔记本' : '打开笔记本'">
               <span v-html="icon('notebook-pen', 16)"></span>
@@ -238,38 +249,13 @@
 
           <div v-if="msg" class="notice" v-html="icon('info', 16) + '<span>' + msg + '</span>'"></div>
 
-          <!-- 小白解读卡片 -->
-          <div class="explain-card">
-            <div class="explain-head">
-              <div class="explain-title">
-                <span class="explain-title-icon" v-html="icon('lightbulb', 19)"></span>
-                小白解读
-                <span class="explain-badge">说人话版</span>
-              </div>
-              <button class="btn-explain" @click="genExplain" :disabled="busyExplain">
-                <span v-html="icon(busyExplain ? 'loader' : (plainExplain && plainExplain.content ? 'refresh-cw' : 'sparkles'), 15, busyExplain ? 'spin' : '')"></span>
-                {{ busyExplain ? '解读中…' : (plainExplain && plainExplain.content ? '重新解读' : '生成解读') }}
-              </button>
-            </div>
-            <div v-if="plainExplain && plainExplain.content">
-              <div v-if="plainExplain.stale" class="explain-stale">
-                <span v-html="icon('triangle-alert', 14)"></span>
-                简报已更新，下方解读基于旧内容，建议点「重新解读」。
-              </div>
-              <div class="markdown explain-body" v-html="renderMarkdown(plainExplain.content)"></div>
-              <div class="explain-foot">
-                <span v-html="icon('clock', 12)"></span> 生成于 {{ plainExplain.created_at }}
-              </div>
-            </div>
-            <div v-else class="explain-empty">
-              <span v-html="icon('circle-help', 22)"></span>
-              <span>把本板块的重点分析翻译成常人能懂的例子。刷新资讯后会自动生成，也可点右侧按钮手动生成。</span>
-            </div>
-          </div>
-
           <div class="digest-card" v-if="digest && digest.content">
             <div class="digest-head">
               <span class="digest-title"><span v-html="icon('clipboard-list', 17)"></span> 板块简报</span>
+              <div class="digest-switch">
+                <button :class="{ on: digestMode === 'expert' }" @click="digestMode = 'expert'">专家版</button>
+                <button :class="{ on: digestMode === 'plain' }" @click="digestMode = 'plain'">人话版</button>
+              </div>
               <span class="digest-meta">
                 <span v-if="digest.confidence" class="conf-badge"
                       :class="digest.confidence.level === '高' ? 'conf-high' : (digest.confidence.level === '中' ? 'conf-mid' : 'conf-low')"
@@ -280,7 +266,27 @@
                 <span class="muted">{{ digest.created_at }} · 基于 {{ digest.article_cnt }} 条</span>
               </span>
             </div>
-            <div class="markdown" v-html="renderMarkdown(digest.content)"></div>
+            <div v-if="digestMode === 'expert'" class="markdown" v-html="renderMarkdown(digest.content)"></div>
+            <div v-else class="explain-body">
+              <div v-if="plainExplain && plainExplain.content">
+                <div v-if="plainExplain.stale" class="explain-stale">
+                  <span v-html="icon('triangle-alert', 14)"></span>
+                  简报已更新，下方解读基于旧内容，建议点「重新解读」。
+                </div>
+                <div class="markdown" v-html="renderMarkdown(plainExplain.content)"></div>
+                <div class="explain-foot">
+                  <span v-html="icon('clock', 12)"></span> 生成于 {{ plainExplain.created_at }}
+                </div>
+              </div>
+              <div v-else class="explain-empty">
+                <span v-html="icon('circle-help', 22)"></span>
+                <span>把本板块的重点分析翻译成常人能懂的例子，点下方按钮生成。</span>
+              </div>
+              <button class="btn-explain" @click="genExplain" :disabled="busyExplain" style="margin-top:10px">
+                <span v-html="icon(busyExplain ? 'loader' : (plainExplain && plainExplain.content ? 'refresh-cw' : 'sparkles'), 15, busyExplain ? 'spin' : '')"></span>
+                {{ busyExplain ? '解读中…' : (plainExplain && plainExplain.content ? '重新解读' : '生成解读') }}
+              </button>
+            </div>
           </div>
           <div v-else class="empty-card">
             <span v-html="icon('file-text', 26)"></span>
@@ -292,11 +298,12 @@
             <span class="section-count">{{ articles.length }} 条</span>
           </div>
           <div class="article-list">
-            <div v-for="a in articles" :key="a.id" class="article">
+            <div v-for="a in articles" :key="a.id" class="article" :class="{ open: expandedArticles[a.id] }" @click="toggleArticle(a.id)">
               <div class="article-top">
                 <span class="imp" :class="'imp-' + Math.round(a.importance)">{{ a.importance }}</span>
-                <a :href="a.url" target="_blank" rel="noopener">{{ a.title }}</a>
+                <a :href="a.url" target="_blank" rel="noopener" @click.stop>{{ a.title }}</a>
                 <span class="ext-icon" v-html="icon('external-link', 13)"></span>
+                <span class="article-chevron" v-html="icon(expandedArticles[a.id] ? 'chevron-up' : 'chevron-down', 14)"></span>
               </div>
               <div class="article-meta">
                 <span class="meta-source"><span v-html="icon('rss', 12)"></span> {{ a.source_name }}</span>
@@ -308,11 +315,41 @@
                 <span class="meta-time"><span v-html="icon('calendar-days', 12)"></span> {{ a.published_at || a.created_at }}</span>
                 <span v-for="t in a.tags" :key="t" class="tag">{{ t }}</span>
               </div>
-              <div class="article-summary">{{ a.summary || a.content }}</div>
+              <div v-if="expandedArticles[a.id]" class="article-summary">{{ a.summary || a.content }}</div>
             </div>
             <div v-if="!articles.length" class="empty-card">
               <span v-html="icon('inbox', 26)"></span>
               <span>暂无资讯。</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- 全局搜索视图（跨板块） -->
+        <section v-if="!home" v-show="tab === 'search'" class="view">
+          <div class="section-title">
+            <span v-html="icon('search', 16)"></span> 全局搜索「{{ globalQuery }}」
+            <span class="section-count">{{ globalResults.length }} 条</span>
+          </div>
+          <div class="article-list">
+            <div v-for="a in globalResults" :key="a.board_id + '-' + a.id" class="article">
+              <div class="article-top">
+                <span class="gboard-chip" @click.stop="selectBoard(a.board_id)">{{ a.board_name }}</span>
+                <a :href="a.url" target="_blank" rel="noopener">{{ a.title }}</a>
+              </div>
+              <div class="article-meta">
+                <span class="meta-source"><span v-html="icon('rss', 12)"></span> {{ a.source_name }}</span>
+                <span v-if="a.authority" class="auth-badge"
+                      :class="a.authority.level === '高' ? 'auth-high' : (a.authority.level === '中' ? 'auth-mid' : 'auth-low')"
+                      :title="'来源可信度 ' + a.authority.score + '/100（' + a.authority.label + '）'">
+                  <span v-html="icon('shield', 11)"></span> {{ a.authority.label }}
+                </span>
+                <span class="meta-time"><span v-html="icon('calendar-days', 12)"></span> {{ a.published_at || a.created_at }}</span>
+              </div>
+              <div class="article-summary">{{ a.summary || a.content }}</div>
+            </div>
+            <div v-if="globalSearched && !globalResults.length && !globalBusy" class="empty-card">
+              <span v-html="icon('search-x', 26)"></span>
+              <span>未找到「{{ globalQuery }}」的相关结果。</span>
             </div>
           </div>
         </section>
@@ -699,20 +736,14 @@
                   </button>
                 </div>
                 <div class="composer-bar">
-                  <button class="web-toggle" :class="{ on: deepAnalysis }" role="switch"
-                          :aria-checked="deepAnalysis ? 'true' : 'false'"
-                          @click="deepAnalysis = !deepAnalysis; deepResearch = false" :title="deepAnalysis ? '结构化分析：问题树/MECE/假设检验 → 咨询报告' : '普通对话'">
-                    <span v-html="icon('git-branch', 13)"></span>
-                    结构化分析
-                    <span class="web-toggle-dot"></span>
-                  </button>
-                  <button class="web-toggle" :class="{ on: deepResearch }" role="switch"
-                          :aria-checked="deepResearch ? 'true' : 'false'"
-                          @click="deepResearch = !deepResearch; deepAnalysis = false" :title="deepResearch ? '深度研究：多智能体规划→并行研究→综合成文' : '普通对话'">
-                    <span v-html="icon('sparkles', 13)"></span>
-                    深度研究
-                    <span class="web-toggle-dot"></span>
-                  </button>
+                  <label class="chat-mode" title="选择对话模式">
+                    <span v-html="icon('bot', 13)"></span>
+                    <select v-model="chatMode">
+                      <option value="chat">普通对话</option>
+                      <option value="research">深度研究</option>
+                      <option value="analysis">结构化分析</option>
+                    </select>
+                  </label>
                   <button class="web-toggle" :class="{ on: webSearch }" role="switch"
                           :aria-checked="webSearch ? 'true' : 'false'"
                           @click="webSearch = !webSearch" :title="webSearch ? '已开启联网搜索，点按关闭' : '已关闭联网搜索，点按开启'">
@@ -727,7 +758,7 @@
                     工具
                     <span class="web-toggle-dot"></span>
                   </button>
-                  <span class="composer-hint">{{ deepAnalysis ? '麦肯锡式结构化分析：问题树(MECE) → 分支研究 → 假设检验 → 咨询报告' : (deepResearch ? '多智能体深度研究：规划 → 并行研究 → 综合成文（含来源引用）' : '开启后可补充板块之外的最新网页信息（来源标注 [W#]）') }}</span>
+                  <span class="composer-hint">{{ chatMode === 'analysis' ? '麦肯锡式结构化分析：问题树(MECE) → 分支研究 → 假设检验 → 咨询报告' : (chatMode === 'research' ? '多智能体深度研究：规划 → 并行研究 → 综合成文（含来源引用）' : '普通对话，可开「联网搜索」补充最新网页（来源标注 [W#]）') }}</span>
                 </div>
                 <div v-if="toolOpen" class="tool-panel">
                   <div class="tool-tabs">
@@ -795,6 +826,6 @@
       </div>
     </div>
   </div>
-  <script src="/static/app.js?v=21"></script>
+  <script src="/static/app.js?v=22"></script>
 </body>
 </html>
