@@ -1817,6 +1817,16 @@ const KEY_INDICATORS = {
   leading: ['PMI', 'CPI', 'PPI', 'GDP', '领先指标', '货币', '就业'],
 };
 
+const ANALYSIS_FRAMEWORKS = [
+  { id: 'issue_tree', name: '问题树 / MECE' },
+  { id: 'five_forces', name: '波特五力' },
+  { id: 'swot', name: 'SWOT' },
+  { id: 'pestel', name: 'PESTEL' },
+  { id: 'dupont', name: '杜邦分析' },
+  { id: 'first_principles', name: '第一性原理' },
+  { id: 'dalio_debt', name: '达利欧·债务周期' },
+];
+
 const WORLD_TREE_LEVELS = [
   { key: 'nature', name: '自然与物质', desc: '物质·能源·生态', y: 700,
     nodes: [{ id: 'ecology', x: 560 }, { id: 'energy', x: 745 }] },
@@ -1901,6 +1911,7 @@ createApp({
       const streamText = ref('');
       const webSearch = ref(false);
       const chatMode = ref('chat');     // 'chat' | 'research' | 'analysis'
+      const analysisFramework = ref('issue_tree');
       const toolOpen = ref(false);
       const toolMode = ref('graph');
       const toolInput = ref('');
@@ -2434,7 +2445,7 @@ createApp({
         const resp = await fetch(`/api/${current.value}/deep-analysis`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ question: q, session_id: activeSession.value }),
+          body: JSON.stringify({ question: q, session_id: activeSession.value, framework: analysisFramework.value }),
         });
         if (!resp.ok) throw new Error(resp.statusText);
         const reader = resp.body.getReader();
@@ -2929,7 +2940,7 @@ createApp({
       worldTree, boardGroups, goHome, branchPath, nodeStyle, levelStyle,
       articles, digest, plainExplain, busyExplain, knowledge, busyKnowledge, openNoun, ranking, activeScenario, activeScenarioData, scenarioGroups, busyRanking, rankingMsg, activeMilestone, bioEra, bioCategory, activeBio,
       keyword, minImportance, sortOrder, busy, busyAll, msg,
-      sessions, activeSession, activeSessionTitle, messages, question, streaming, streamText, webSearch, chatMode, msgBox,
+      sessions, activeSession, activeSessionTitle, messages, question, streaming, streamText, webSearch, chatMode, analysisFramework, msgBox,
       toolOpen, toolMode, toolInput, toolData, toolResult, toolBusy, runTool,
       moreOpen, digestMode, expandedArticles, toggleArticle, globalQuery, globalResults, globalBusy, globalSearched, runGlobalSearch, openGlobalSearch,
       indicators, setIndicator, githubRank, githubLang, githubLangs, displayedArticles, bioSearch, relatedBios, politicsTimeline, politicsTimelineGroups,
@@ -2944,7 +2955,7 @@ createApp({
       toggleSearchReq, cancelSearchReq, saveSearchReq,
       selectBoard, loadArticles, refreshBoard, refreshAll, genExplain, loadKnowledge, genKnowledge, toggleNoun, selectScenario, moveScenario, updateRanking, selectMilestone, selectBio, bioCat, bioEraName,
       newSession, openSession, askDeleteSession, cancelDeleteSession, confirmDeleteSession, send, renderMarkdown,
-      icon, boardIcon,
+      icon, boardIcon, ANALYSIS_FRAMEWORKS,
     };
   },
 }).mount('#app');

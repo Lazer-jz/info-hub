@@ -67,6 +67,7 @@ class SearchReqIn(BaseModel):
 class DeepResearchIn(BaseModel):
     question: str
     session_id: str | None = None
+    framework: str = "issue_tree"
 
 
 class CalcIn(BaseModel):
@@ -351,7 +352,7 @@ async def api_deep_analysis(board_id: str, body: DeepResearchIn) -> StreamingRes
         status = "done"
         report = ""
         try:
-            async for ev in analysis.deep_analysis(board_id, question, run_id=run_id):
+            async for ev in analysis.deep_analysis(board_id, question, framework_id=body.framework, run_id=run_id):
                 if ev.get("event") == "agent.result" and ev.get("agent") == "editor":
                     report = (ev.get("payload") or {}).get("report") or report
                 if ev.get("event") == "run.complete" and ev.get("report"):
