@@ -11,7 +11,7 @@
   <script src="https://unpkg.com/autosize@6.0.1/dist/autosize.min.js"></script>
   <!-- split.js：笔记栏与内容区可拖拽分栏（nathancahill/Split.js，MIT） -->
   <script src="https://unpkg.com/split.js@1.6.5/dist/split.min.js"></script>
-  <link rel="stylesheet" href="/static/style.css?v=25" />
+  <link rel="stylesheet" href="/static/style.css?v=26" />
 </head>
 <body>
   <div id="app" v-cloak>
@@ -293,12 +293,42 @@
             <span>暂无简报，点击「刷新本板块资讯」生成。</span>
           </div>
 
+          <div v-if="indicators.length" class="indicator-card">
+            <span class="indicator-label"><span v-html="icon('gauge', 14)"></span> 关键指标</span>
+            <span v-for="kw in indicators" :key="kw" class="indicator-chip" @click="setIndicator(kw)">{{ kw }}</span>
+          </div>
+
+          <div v-if="currentBoard.id === 'github'" class="github-filter">
+            <span class="gh-label">榜单</span>
+            <button :class="{ on: githubRank === 'top' }" @click="githubRank = 'top'">高星榜</button>
+            <button :class="{ on: githubRank === 'trending' }" @click="githubRank = 'trending'">近期高增长</button>
+            <span class="gh-sep"></span>
+            <span class="gh-label">语言</span>
+            <button :class="{ on: githubLang === 'all' }" @click="githubLang = 'all'">全部</button>
+            <button v-for="l in githubLangs" :key="l" :class="{ on: githubLang === l }" @click="githubLang = l">{{ l }}</button>
+          </div>
+
           <div class="section-title">
             <span v-html="icon('list', 16)"></span> 资讯清单
-            <span class="section-count">{{ articles.length }} 条</span>
+            <span class="section-count">{{ displayedArticles.length }} 条</span>
+            <button v-if="currentBoard.id === 'politics'" class="btn-sr" @click="politicsTimeline = !politicsTimeline">
+              <span v-html="icon('history', 13)"></span> {{ politicsTimeline ? '列表' : '时间线' }}
+            </button>
           </div>
-          <div class="article-list">
-            <div v-for="a in articles" :key="a.id" class="article" :class="{ open: expandedArticles[a.id] }" @click="toggleArticle(a.id)">
+          <div v-if="politicsTimeline && currentBoard.id === 'politics'" class="politics-timeline">
+            <div v-for="g in politicsTimelineGroups" :key="g.date" class="pt-group">
+              <div class="pt-date">{{ g.date }}</div>
+              <div class="pt-items">
+                <div v-for="a in g.items" :key="a.id" class="pt-item">
+                  <span class="pt-dot"></span>
+                  <a :href="a.url" target="_blank" rel="noopener" class="pt-title">{{ a.title }}</a>
+                  <span class="pt-meta">{{ a.source_name }}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div v-else class="article-list">
+            <div v-for="a in displayedArticles" :key="a.id" class="article" :class="{ open: expandedArticles[a.id] }" @click="toggleArticle(a.id)">
               <div class="article-top">
                 <span class="imp" :class="'imp-' + Math.round(a.importance)">{{ a.importance }}</span>
                 <a :href="a.url" target="_blank" rel="noopener" @click.stop>{{ a.title }}</a>
@@ -317,7 +347,7 @@
               </div>
               <div v-if="expandedArticles[a.id]" class="article-summary">{{ a.summary || a.content }}</div>
             </div>
-            <div v-if="!articles.length" class="empty-card">
+            <div v-if="!displayedArticles.length" class="empty-card">
               <span v-html="icon('inbox', 26)"></span>
               <span>暂无资讯。</span>
             </div>
@@ -613,6 +643,10 @@
 
           <div class="bio-filters">
             <div class="bio-filter-row">
+              <span class="bio-filter-label"><span v-html="icon('search', 13)"></span> 搜索</span>
+              <input v-model="bioSearch" class="bio-search" placeholder="搜姓名 / 国家 / 头衔 / 标签…" />
+            </div>
+            <div class="bio-filter-row">
               <span class="bio-filter-label"><span v-html="icon('history', 13)"></span> 时代</span>
               <button v-for="e in bioEraOptions" :key="e.key" type="button"
                       class="bio-chip" :class="{ active: bioEra === e.key }"
@@ -647,6 +681,12 @@
               </div>
               <div class="bio-detail-tags">
                 <span v-for="t in activeBioData.tags" :key="t" class="bio-tag">{{ t }}</span>
+              </div>
+              <div v-if="relatedBios.length" class="bio-detail-related">
+                <span class="bio-detail-label"><span v-html="icon('users', 13)"></span> 相关人物</span>
+                <div class="bio-related-chips">
+                  <button v-for="r in relatedBios" :key="r.id" class="bio-tag" @click="selectBio(r.id)">{{ r.name }}</button>
+                </div>
               </div>
               <div class="bio-detail-refs">
                 <span class="bio-detail-label"><span v-html="icon('link', 13)"></span> 权威来源</span>
@@ -826,6 +866,6 @@
       </div>
     </div>
   </div>
-  <script src="/static/app.js?v=22"></script>
+  <script src="/static/app.js?v=23"></script>
 </body>
 </html>

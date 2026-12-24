@@ -1811,6 +1811,12 @@ const BIOGRAPHIES = [
 const TREE_W = 1000, TREE_H = 760, TREE_TRUNK_X = 560;
 // 层级强调色：自下而上从「自然绿」渐变为「未来紫」
 const LEVEL_COLORS = ['#3ddc97', '#5b8def', '#7aa2f7', '#9d8cff', '#b07cff', '#c99aff'];
+const KEY_INDICATORS = {
+  economy: ['GDP', 'CPI', '通胀', 'PMI', '利率', '就业', '贸易'],
+  finance: ['利率', '汇率', '股市', '央行', '美联储', '债市', '黄金'],
+  leading: ['PMI', 'CPI', 'PPI', 'GDP', '领先指标', '货币', '就业'],
+};
+
 const WORLD_TREE_LEVELS = [
   { key: 'nature', name: '自然与物质', desc: '物质·能源·生态', y: 700,
     nodes: [{ id: 'ecology', x: 560 }, { id: 'energy', x: 745 }] },
@@ -1870,6 +1876,10 @@ createApp({
     const globalResults = ref([]);
     const globalBusy = ref(false);
     const globalSearched = ref(false);
+    const githubRank = ref('top');       // 'top' | 'trending'
+    const githubLang = ref('all');
+    const bioSearch = ref('');
+    const politicsTimeline = ref(false);
 
     const sessions = ref([]);
     const activeSession = ref('');
@@ -1962,13 +1972,64 @@ createApp({
     const biographyEnabled = computed(() => current.value === 'biography');
     const bioEraOptions = computed(() => [{ key: 'all', name: '全部时代' }, ...BIO_ERAS]);
     const bioCategoryOptions = computed(() => [{ key: 'all', name: '全部身份' }, ...BIO_CATEGORIES]);
-    const filteredBios = computed(() =>
-      BIOGRAPHIES.filter(b =>
-        (bioEra.value === 'all' || b.era === bioEra.value) &&
-        (bioCategory.value === 'all' || b.category === bioCategory.value)
-      )
-    );
+    const filteredBios = computed(() => {
+      const q = (bioSearch.value || '').trim().toLowerCase();
+      return BIOGRAPHIES.filter(b => {
+        if (bioEra.value !== 'all' && b.era !== bioEra.value) return false;
+        if (bioCategory.value !== 'all' && b.category !== bioCategory.value) return false;
+        if (q) {
+          const hay = [b.name, b.country, b.title, b.summary, (b.tags || []).join(' ')].join(' ').toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+    });
     const activeBioData = computed(() => BIOGRAPHIES.find(b => b.id === activeBio.value) || null);
+    const relatedBios = computed(() => {
+      const p = activeBioData.value;
+      if (!p) return [];
+      return BIOGRAPHIES.filter(b => b.id !== p.id &&
+        (b.category === p.category || b.era === p.era || b.country === p.country)).slice(0, 8);
+    });
+
+    // B1 关键指标卡
+    const indicators = computed(() => KEY_INDICATORS[current.value] || []);
+
+    // C2 GitHub 双榜 + 语言过滤
+    const githubLangs = computed(() => {
+      const s = new Set();
+      for (const a of articles.value) {
+        const m = (a.content || '').match(/语言：([^\n]+)/);
+        if (m && m[1] && m[1].trim() !== '-') s.add(m[1].trim());
+      }
+      return [...s].sort();
+    });
+    const displayedArticles = computed(() => {
+      if (current.value !== 'github') return articles.value;
+      return articles.value.filter(a => {
+        const isTop = (a.source_name || '').includes('高星榜');
+        const isTrending = (a.source_name || '').includes('高增长');
+        if (githubRank.value === 'top' && !isTop) return false;
+        if (githubRank.value === 'trending' && !isTrending) return false;
+        if (githubLang.value !== 'all') {
+          const m = (a.content || '').match(/语言：([^\n]+)/);
+          if (!m || m[1].trim() !== githubLang.value) return false;
+        }
+        return true;
+      });
+    });
+
+    // C3 事件时间线（politics 按日期分组）
+    const politicsTimelineGroups = computed(() => {
+      const byDay = {};
+      const sorted = [...articles.value].sort((x, y) =>
+        (y.published_at || '').localeCompare(x.published_at || ''));
+      for (const a of sorted) {
+        const d = (a.published_at || a.created_at || '').slice(0, 10);
+        (byDay[d] = byDay[d] || []).push(a);
+      }
+      return Object.entries(byDay).map(([date, items]) => ({ date, items }));
+    });
     const activeScenarioData = computed(() => {
       const list = (ranking.value && ranking.value.scenarios) || [];
       return list.find(s => s.id === activeScenario.value) || list[0] || null;
@@ -2465,6 +2526,11 @@ createApp({
       runGlobalSearch();
     }
 
+    function setIndicator(kw) {
+      keyword.value = kw;
+      loadArticles();
+    }
+
     async function send() {
       const q = question.value.trim();
       if (!q || streaming.value) return;
@@ -2751,6 +2817,7 @@ createApp({
       sessions, activeSession, activeSessionTitle, messages, question, streaming, streamText, webSearch, chatMode, msgBox,
       toolOpen, toolMode, toolInput, toolData, toolResult, toolBusy, runTool,
       moreOpen, digestMode, expandedArticles, toggleArticle, globalQuery, globalResults, globalBusy, globalSearched, runGlobalSearch, openGlobalSearch,
+      indicators, setIndicator, githubRank, githubLang, githubLangs, displayedArticles, bioSearch, relatedBios, politicsTimeline, politicsTimelineGroups,
       pendingDelete, deletingSession, sessionMsg,
       notes, noteOpen, activeNoteId, noteContent, noteSaveState, noteEditor, contentArea,
       toggleNotes, newNote, openNote, onNoteInput, deleteNote, noteTitle, fmtNoteTime, noteSaveLabel, noteSaveClass,
