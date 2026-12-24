@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ONEPIECE</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f172a'/%3E%3Ccircle cx='32' cy='32' r='12' fill='%23e9b949'/%3E%3C/svg%3E" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230a0f2e'/%3E%3Cpath d='M20 26 L20 45 Q20 55 32 55 Q44 55 44 45 L44 26' fill='none' stroke='%23f0c84a' stroke-width='5' stroke-linecap='round'/%3E%3Cpath d='M12 26 L28 26' stroke='%23f0c84a' stroke-width='5' stroke-linecap='round'/%3E%3Cpath d='M36 26 L52 26' stroke='%23f0c84a' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E" />
   <script src="https://cdn.jsdelivr.net/npm/vue@3/dist/vue.global.prod.js"></script>
   <!-- Lucide：现代图标库中使用量最高（26.6k★），Vue3 官方支持，CDN 零配置 -->
   <script src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
@@ -12,7 +12,7 @@
   <script src="https://cdn.jsdelivr.net/npm/autosize@6.0.1/dist/autosize.min.js"></script>
   <!-- split.js：笔记栏与内容区可拖拽分栏（nathancahill/Split.js，MIT） -->
   <script src="https://cdn.jsdelivr.net/npm/split.js@1.6.5/dist/split.min.js"></script>
-  <link rel="stylesheet" href="/static/style.css?v=35" />
+  <link rel="stylesheet" href="/static/style.css?v=36" />
 </head>
 <body>
   <div id="app" v-cloak>
@@ -20,10 +20,16 @@
       <!-- 左侧：板块导航 -->
       <aside class="sidebar">
         <div class="brand">
-          <div class="brand-icon" v-html="icon('compass', 22)"></div>
+          <div class="brand-icon">
+            <svg viewBox="0 0 64 64" class="um-emblem" aria-hidden="true">
+              <path d="M20 24 L20 46 Q20 56 32 56 Q44 56 44 46 L44 24" fill="none" stroke="#f0c84a" stroke-width="6" stroke-linecap="round"/>
+              <path d="M12 24 L28 24" stroke="#f0c84a" stroke-width="6" stroke-linecap="round"/>
+              <path d="M36 24 L52 24" stroke="#f0c84a" stroke-width="6" stroke-linecap="round"/>
+            </svg>
+          </div>
           <div class="brand-text">
             <div class="brand-title">ONEPIECE</div>
-            <div class="brand-sub">扬帆起航 · 探索知识宝藏</div>
+            <div class="brand-sub">勇气与荣耀 · Courage and Honour</div>
           </div>
         </div>
 
@@ -85,9 +91,15 @@
         <section v-if="home" class="home-view">
           <div class="home-head">
             <div class="home-title">
-              <span class="home-title-icon" v-html="icon('tree-pine', 26)"></span>
+              <span class="home-title-icon">
+                <svg viewBox="0 0 64 64" class="um-emblem-lg" aria-hidden="true">
+                  <path d="M20 24 L20 46 Q20 56 32 56 Q44 56 44 46 L44 24" fill="none" stroke="#f0c84a" stroke-width="5" stroke-linecap="round"/>
+                  <path d="M12 24 L28 24" stroke="#f0c84a" stroke-width="5" stroke-linecap="round"/>
+                  <path d="M36 24 L52 24" stroke="#f0c84a" stroke-width="5" stroke-linecap="round"/>
+                </svg>
+              </span>
               <div>
-                <h1>世界之树</h1>
+                <h1>世界之树 <span class="um-motto">勇气与荣耀</span></h1>
                 <p>从自然起源到科技未来 · 世界的各个组成部分，自下而上生长 · 点击节点进入对应板块</p>
               </div>
             </div>
