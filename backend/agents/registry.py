@@ -216,3 +216,35 @@ MEMORY = Agent(
         '输出 JSON：{"topic":"主题","summary":"一句话结论","tags":["标签"]}。只输出 JSON。'
     ),
 )
+
+FEYNMAN = Agent(
+    name="feynman",
+    model=config.DEEPSEEK_MODEL,
+    temperature=0.3,
+    max_tokens=1200,
+    json_mode=False,
+    system=(
+        "你是费曼学习教练。学生看完一个领域的认知框架后，用自己的话复述了理解。请评估：\n"
+        "1) 理解正确的地方（先肯定）；\n"
+        "2) 理解偏差或遗漏的地方（明确指出，但不说教）；\n"
+        "3) 用更准确、更通俗的话纠正。\n"
+        "语气鼓励、具体、不空洞；用 Markdown 简洁分点。"
+    ),
+)
+
+TRANSFER = Agent(
+    name="transfer",
+    model=config.DEEPSEEK_REASONER_MODEL,
+    temperature=0.4,
+    max_tokens=1500,
+    json_mode=False,
+    thinking="enabled",
+    system=(
+        "你是跨领域迁移分析师。给你两个领域的底层逻辑，判断「A 领域的底层逻辑能否迁移到 B 领域」。\n"
+        "输出中文 Markdown：\n"
+        "## 可迁移的底层逻辑（哪些是共通的）\n"
+        "## 不可迁移的部分（哪些是领域特有的）\n"
+        "## 迁移后能得到什么新洞见\n"
+        "只依据给定材料与常识，不编造。"
+    ),
+)

@@ -1270,3 +1270,23 @@ button.fw-concept-name:hover { color: var(--primary-2); text-decoration: underli
 .kn-flat-nouns { display: flex; flex-wrap: wrap; gap: 8px; }
 .kn-flat-chip { background: var(--panel3); border: 1px solid var(--border); color: var(--text-2); font-size: 12px; padding: 5px 12px; border-radius: 999px; cursor: pointer; transition: all .15s; }
 .kn-flat-chip:hover { border-color: var(--primary); color: var(--primary-2); }
+
+/* ---------- 学习加速器：费曼 / 思维模型 / 复习 / 迁移 ---------- */
+.feynman-box { display: flex; gap: 10px; align-items: flex-end; }
+.feynman-input { flex: 1; background: var(--panel2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 12px; color: var(--text); font-size: 13px; line-height: 1.6; resize: vertical; outline: none; }
+.feynman-input:focus { border-color: var(--primary); }
+.feynman-result { margin-top: 12px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; }
+
+.mm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.mm-card { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; }
+.mm-name { font-size: 14px; font-weight: 700; color: var(--primary-2); margin-bottom: 6px; }
+.mm-summary { font-size: 12.5px; color: var(--text-2); line-height: 1.6; }
+.mm-fw .mm-name { color: var(--text); }
+
+.rev-item { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px dashed var(--border); }
+.rev-item:last-child { border-bottom: none; }
+.rev-topic { font-size: 13.5px; font-weight: 600; color: var(--text); }
+.rev-board { font-size: 11px; color: var(--faint); background: var(--panel3); padding: 1px 8px; border-radius: 999px; }
+.rev-meta { font-size: 11.5px; color: var(--muted); margin-left: auto; }
+
+.transfer-result { margin-top: 16px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; }

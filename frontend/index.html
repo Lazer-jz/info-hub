@@ -11,7 +11,7 @@
   <script src="https://unpkg.com/autosize@6.0.1/dist/autosize.min.js"></script>
   <!-- split.js：笔记栏与内容区可拖拽分栏（nathancahill/Split.js，MIT） -->
   <script src="https://unpkg.com/split.js@1.6.5/dist/split.min.js"></script>
-  <link rel="stylesheet" href="/static/style.css?v=30" />
+  <link rel="stylesheet" href="/static/style.css?v=31" />
 </head>
 <body>
   <div id="app" v-cloak>
@@ -174,10 +174,16 @@
                 <span v-html="icon('message-square', 16)"></span> 对话
               </button>
               <div v-if="knowledgeEnabled || rankingEnabled || timelineEnabled" class="tab-more-wrap">
-                <button class="tab-more-btn" :class="{ active: ['ranking','timeline','market','framework','compare'].includes(tab) }" @click="moreOpen = !moreOpen">
+                <button class="tab-more-btn" :class="{ active: ['ranking','timeline','market','framework','compare','models','review'].includes(tab) }" @click="moreOpen = !moreOpen">
                   <span v-html="icon('ellipsis', 16)"></span> 更多
                 </button>
                 <div v-if="moreOpen" class="tab-more-menu">
+                  <button @click="openModels">
+                    <span v-html="icon('brain', 15)"></span> 思维模型
+                  </button>
+                  <button @click="openReview">
+                    <span v-html="icon('clock', 15)"></span> 复习计划
+                  </button>
                   <button v-if="!biographyEnabled" @click="openFramework">
                     <span v-html="icon('graduation-cap', 15)"></span> 学习中心
                   </button>
@@ -468,6 +474,9 @@
             <button class="btn-primary" @click="loadCompare" :disabled="compareBusy">
               <span v-html="icon(compareBusy ? 'loader' : 'refresh-cw', 14, compareBusy ? 'spin' : '')"></span> 对比
             </button>
+            <button class="btn-sr" @click="runTransfer" :disabled="transferBusy">
+              <span v-html="icon('shuffle', 14)"></span> 底层逻辑能否迁移？
+            </button>
           </div>
           <div v-if="compareData" class="cmp-grid">
             <div v-for="side in ['a', 'b']" :key="side" class="cmp-col">
@@ -483,6 +492,52 @@
               </template>
             </div>
           </div>
+          <div v-if="transferResult" class="transfer-result markdown" v-html="renderMarkdown(transferResult)"></div>
+        </section>
+
+        <!-- 思维模型库视图 -->
+        <section v-if="!home" v-show="tab === 'models'" class="view">
+          <div class="section-title">
+            <span v-html="icon('brain', 16)"></span> 思维模型库
+            <span class="section-count">经典思考视角 · 结构化分析里可选</span>
+          </div>
+          <div class="mm-grid">
+            <div v-for="m in mentalModels" :key="m.id" class="mm-card">
+              <div class="mm-name">{{ m.name }}</div>
+              <div class="mm-summary">{{ m.summary }}</div>
+            </div>
+          </div>
+          <div class="section-title" style="margin-top:18px">
+            <span v-html="icon('layout', 16)"></span> 全部分析框架（共 {{ allFrameworks.length }} 个）
+          </div>
+          <div class="mm-grid">
+            <div v-for="f in allFrameworks" :key="f.id" class="mm-card mm-fw">
+              <div class="mm-name">{{ f.name }}</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 复习计划视图（间隔重复） -->
+        <section v-if="!home" v-show="tab === 'review'" class="view">
+          <div class="section-title">
+            <span v-html="icon('clock', 16)"></span> 复习计划（间隔重复）
+            <span class="section-count">{{ dueReviews.length }} 项待复习</span>
+          </div>
+          <div v-if="dueReviews.length" class="fw-block">
+            <div class="fw-label"><span v-html="icon('triangle-alert', 15)"></span> 今天该复习</div>
+            <div v-for="d in dueReviews" :key="d.id" class="rev-item">
+              <span class="rev-topic">{{ d.topic }}</span>
+              <span class="rev-board">{{ d.board_id }}</span>
+            </div>
+          </div>
+          <div v-else class="empty-card"><span v-html="icon('circle-check', 26)"></span><span>暂无待复习项。去「学习中心」点「标记已学」即可开始间隔复习。</span></div>
+          <div class="section-title" style="margin-top:18px"><span v-html="icon('list', 16)"></span> 学习记录</div>
+          <div v-if="learningLog.length">
+            <div v-for="d in learningLog" :key="d.id" class="rev-item">
+              <span class="rev-topic">{{ d.topic }}</span>
+              <span class="rev-meta">{{ d.board_id }} · 复习于 {{ d.review_at }}</span>
+            </div>
+          </div>
         </section>
 
         <!-- 领域认知框架视图（底层逻辑 / 发展脉络 / 难点 / 路径 / 核心概念） -->
@@ -494,6 +549,8 @@
               <span v-html="icon(busyFramework ? 'loader' : (framework && framework.底层逻辑 ? 'refresh-cw' : 'sparkles'), 15, busyFramework ? 'spin' : '')"></span>
               {{ busyFramework ? '生成中…' : (framework && framework.底层逻辑 ? '重新生成' : '生成框架') }}
             </button>
+            <button v-if="framework && framework.底层逻辑" class="btn-sr" @click="saveFrameworkNote">加入笔记</button>
+            <button v-if="framework && framework.底层逻辑" class="btn-sr" @click="markLearned">标记已学</button>
           </div>
 
           <div v-if="frameworkMsg" class="notice"><span v-html="icon('info', 15)"></span><span>{{ frameworkMsg }}</span></div>
@@ -571,6 +628,16 @@
               </div>
             </template>
           </div>
+          <div class="section-title" style="margin-top:22px">
+            <span v-html="icon('message-square', 16)"></span> 费曼检查（用你自己的话复述）
+          </div>
+          <div class="feynman-box">
+            <textarea v-model="feynmanText" class="feynman-input" rows="3" placeholder="我理解这个领域是……（用自己的话，别照抄）"></textarea>
+            <button class="btn-primary" @click="checkFeynman" :disabled="feynmanBusy || !feynmanText.trim()">
+              <span v-html="icon(feynmanBusy ? 'loader' : 'sparkles', 14, feynmanBusy ? 'spin' : '')"></span> {{ feynmanBusy ? '检查中…' : '检查我的理解' }}
+            </button>
+          </div>
+          <div v-if="feynmanResult" class="feynman-result markdown" v-html="renderMarkdown(feynmanResult)"></div>
         </section>
 
         <!-- 学科学习视图（由点到面、由局部到整体的通俗讲解） -->
@@ -1061,6 +1128,6 @@
       </div>
     </div>
   </div>
-  <script src="/static/app.js?v=28"></script>
+  <script src="/static/app.js?v=29"></script>
 </body>
 </html>

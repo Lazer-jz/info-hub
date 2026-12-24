@@ -197,6 +197,17 @@ CREATE TABLE IF NOT EXISTS memories (
     created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_memories_board ON memories(board_id);
+
+-- 学习记录（间隔重复）：记录学过的领域/主题与下次复习时间
+CREATE TABLE IF NOT EXISTS learning_log (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    board_id     TEXT NOT NULL,
+    topic        TEXT NOT NULL,
+    learned_at   TEXT NOT NULL,
+    review_at    TEXT NOT NULL,
+    review_count INTEGER DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_learning_review ON learning_log(review_at);
 """
 
 # FTS5 虚拟表：优先 trigram（中文友好），失败则退回 unicode61
@@ -910,6 +921,39 @@ def list_memories(board_id: str | None = None, limit: int = 200) -> list[dict]:
             ).fetchall()
         else:
             rows = conn.execute("SELECT * FROM memories ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+    return [dict(r) for r in rows]
+
+
+# ---------------- 学习记录（间隔重复） ----------------
+
+def log_learning(board_id: str, topic: str, review_at: str | None = None) -> int:
+    """记录一次学习；review_at 默认次日（间隔重复起点）。"""
+    from datetime import timedelta
+    from zoneinfo import ZoneInfo
+    if review_at is None:
+        review_at = (datetime.now(ZoneInfo(config.APP_TIMEZONE)) + timedelta(days=1)).strftime("%Y-%m-%d")
+    with _write_lock, connect() as conn:
+        cur = conn.execute(
+            "INSERT INTO learning_log(board_id, topic, learned_at, review_at, review_count) VALUES (?,?,?,?,0)",
+            (board_id, topic, _now(), review_at),
+        )
+        conn.commit()
+        return cur.lastrowid
+
+
+def list_learning_log(limit: int = 100) -> list[dict]:
+    with read_conn() as conn:
+        rows = conn.execute("SELECT * FROM learning_log ORDER BY review_at ASC LIMIT ?", (limit,)).fetchall()
+    return [dict(r) for r in rows]
+
+
+def due_reviews() -> list[dict]:
+    """返回 review_at <= 今天 的待复习记录（间隔重复提醒）。"""
+    today = _today_key()
+    with read_conn() as conn:
+        rows = conn.execute(
+            "SELECT * FROM learning_log WHERE review_at <= ? ORDER BY review_at ASC", (today,)
+        ).fetchall()
     return [dict(r) for r in rows]
 
 

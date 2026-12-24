@@ -35,8 +35,9 @@ async def _collect(gen):
 
 
 class TestFrameworks(unittest.TestCase):
-    def test_has_seven(self):
-        self.assertEqual(len(frameworks.FRAMEWORKS), 7)
+    def test_has_analysis_and_mental_models(self):
+        self.assertGreaterEqual(len(frameworks.FRAMEWORKS), 15)
+        self.assertEqual(len(frameworks.MENTAL_MODELS), 8)
 
     def test_names(self):
         self.assertEqual(frameworks.framework_name("five_forces"), "波特五力")

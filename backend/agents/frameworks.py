@@ -110,6 +110,40 @@ FRAMEWORKS: dict[str, dict] = {
 DEFAULT_FRAMEWORK = "issue_tree"
 
 
+def _lens(name: str, summary: str, branches: str, editor_hint: str) -> dict:
+    """生成一个「思维模型/思考视角」框架（可分析时选用）。"""
+    return {
+        "name": name,
+        "summary": summary,
+        "structure": (
+            f"你是{name}的分析师。用「{name}」这个思维模型，把问题分解为这几个维度：{branches}。\n"
+            '输出 JSON：{"branches":["维度1","维度2"],"hypotheses":[]}。只输出 JSON。'
+        ),
+        "editor": (
+            f"你是{name}的分析师。用「{name}」视角分析该问题，输出中文 Markdown 报告：先一句话结论，再分点说明（{editor_hint}）。"
+            "只依据给定材料与常识，不编造具体数字或事件。"
+        ),
+        "uses_hypothesis": False,
+    }
+
+
+# 经典思维模型（芒格 / 达利欧 / 塔勒布 等），分析时可作为「视角」选用
+_MENTAL_FRAMEWORKS = {
+    "compounding": _lens("复利思维", "微小优势长期累积会滚成巨大差距", "复利机制、增长率、时间窗口、中断风险", "是否具备复利效应、拐点在哪、值不值得长期投入"),
+    "circle_competence": _lens("能力圈", "只在自己真懂的范围内下重注", "自己是否真懂、懂多深、边界在哪、如何扩展", "是否在能力圈内、该不该碰、如何扩大能力圈"),
+    "opportunity_cost": _lens("机会成本", "选 A 的代价是放弃 B", "所有可选项、各自收益、被放弃的最好选项", "每个选择的机会成本、哪个才是最优解"),
+    "survivorship": _lens("幸存者偏差", "只看到成功者，忽略了失败的沉默大多数", "样本是否被筛选、失败的案例、真实成功率", "结论是否被幸存者偏差扭曲、真实胜率多少"),
+    "feedback_loop": _lens("反馈回路", "系统会自我强化或自我平衡", "正反馈/负反馈回路、增强因素、平衡因素", "这个系统的反馈回路是什么、会走向哪里"),
+    "second_order": _lens("二阶效应", "多想一步「然后呢」", "直接结果、二阶/三阶后果、时间延迟", "除了直接结果，还有哪些二阶效应被忽视"),
+    "bayesian": _lens("贝叶斯思维", "先给个概率，随新证据不断更新判断", "先验概率、新证据、如何更新判断", "先验是什么、新证据如何改变你的判断"),
+    "antifragile": _lens("反脆弱", "不是扛住冲击，而是从波动与压力中获益", "脆弱点、冗余、可选择性、是否从波动受益", "该系统是脆弱/强韧/反脆弱，如何变得反脆弱"),
+}
+FRAMEWORKS.update(_MENTAL_FRAMEWORKS)
+
+# 思维模型浏览列表（名称 + 一句话 + 适用场景）
+MENTAL_MODELS = [{"id": k, "name": v["name"], "summary": v["summary"]} for k, v in _MENTAL_FRAMEWORKS.items()]
+
+
 def framework_ids() -> list[str]:
     return list(FRAMEWORKS.keys())
 

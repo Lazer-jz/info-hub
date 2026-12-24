@@ -1902,6 +1902,15 @@ createApp({
     const compareB = ref('computer');
     const compareData = ref(null);
     const compareBusy = ref(false);
+    const feynmanText = ref('');
+    const feynmanResult = ref('');
+    const feynmanBusy = ref(false);
+    const mentalModels = ref([]);
+    const allFrameworks = ref([]);
+    const learningLog = ref([]);
+    const dueReviews = ref([]);
+    const transferResult = ref('');
+    const transferBusy = ref(false);
 
     const sessions = ref([]);
     const activeSession = ref('');
@@ -2657,6 +2666,98 @@ createApp({
       loadCompare();
     }
 
+    async function checkFeynman() {
+      const t = feynmanText.value.trim();
+      if (!t || feynmanBusy.value) return;
+      feynmanBusy.value = true;
+      feynmanResult.value = '';
+      try {
+        const r = await api(`/api/${current.value}/feynman-check`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: t }),
+        });
+        feynmanResult.value = r.feedback || '';
+      } catch (e) {
+        feynmanResult.value = '检查失败：' + e.message;
+      } finally {
+        feynmanBusy.value = false;
+      }
+    }
+
+    async function markLearned() {
+      try {
+        await api(`/api/${current.value}/learned`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ topic: currentBoard.value.name }),
+        });
+        msg.value = '✅ 已标记「' + currentBoard.value.name + '」为已学，明天起可间隔复习。';
+      } catch (e) {
+        msg.value = '标记失败：' + e.message;
+      }
+    }
+
+    async function saveFrameworkNote() {
+      if (!framework.value || !framework.value.底层逻辑) return;
+      const lines = [
+        '# ' + currentBoard.value.name + ' · 领域认知（我的笔记）',
+        '定位：' + (framework.value.一句话定位 || ''),
+        '底层逻辑：' + (framework.value.底层逻辑 || ''),
+        '当前阶段：' + (framework.value.当前阶段 || ''),
+      ];
+      try {
+        await api('/api/notes', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ content: lines.join('\n') }),
+        });
+        await loadNotes();
+        noteOpen.value = true;
+        msg.value = '已加入笔记本';
+      } catch (e) {
+        msg.value = '保存失败：' + e.message;
+      }
+    }
+
+    async function loadMentalModels() {
+      try { mentalModels.value = (await api('/api/mental-models')).models || []; } catch (_) {}
+      try { allFrameworks.value = (await api('/api/frameworks')).frameworks || []; } catch (_) {}
+    }
+
+    async function loadLearningLog() {
+      try {
+        const r = await api('/api/learning-log');
+        learningLog.value = r.log || [];
+        dueReviews.value = r.due || [];
+      } catch (_) {}
+    }
+
+    async function runTransfer() {
+      if (transferBusy.value) return;
+      transferBusy.value = true;
+      transferResult.value = '';
+      try {
+        const r = await api('/api/transfer', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ board_a: compareA.value, board_b: compareB.value }),
+        });
+        transferResult.value = r.insight || '';
+      } catch (e) {
+        transferResult.value = '迁移失败：' + e.message;
+      } finally {
+        transferBusy.value = false;
+      }
+    }
+
+    function openModels() {
+      tab.value = 'models';
+      moreOpen.value = false;
+      loadMentalModels();
+    }
+
+    function openReview() {
+      tab.value = 'review';
+      moreOpen.value = false;
+      loadLearningLog();
+    }
+
     async function send() {
       const q = question.value.trim();
       if (!q || streaming.value) return;
@@ -2948,6 +3049,10 @@ createApp({
       linePoints,
       framework, busyFramework, frameworkMsg, loadFramework, genFramework, openFramework,
       compareA, compareB, compareData, compareBusy, loadCompare, openCompare, lookupTerm,
+      feynmanText, feynmanResult, feynmanBusy, checkFeynman, markLearned, saveFrameworkNote,
+      mentalModels, allFrameworks, loadMentalModels, openModels,
+      learningLog, dueReviews, loadLearningLog, openReview,
+      transferResult, transferBusy, runTransfer,
       pendingDelete, deletingSession, sessionMsg,
       notes, noteOpen, activeNoteId, noteContent, noteSaveState, noteEditor, contentArea,
       toggleNotes, newNote, openNote, onNoteInput, deleteNote, noteTitle, fmtNoteTime, noteSaveLabel, noteSaveClass,

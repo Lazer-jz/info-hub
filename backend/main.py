@@ -17,7 +17,7 @@ from pydantic import BaseModel
 
 from . import ai_ranking, config, db, scheduler, summarizer
 from .fetchers import sources as source_fetchers
-from .agents import research, analysis, graph, quant
+from .agents import research, analysis, graph, quant, learning
 from .agents.core import BudgetExceeded, NoApiKeyError
 from .analysis import market
 
@@ -77,6 +77,19 @@ class CalcIn(BaseModel):
 
 class ChartIn(BaseModel):
     data: str
+
+
+class FeynmanIn(BaseModel):
+    text: str
+
+
+class LearnedIn(BaseModel):
+    topic: str = ""
+
+
+class TransferIn(BaseModel):
+    board_a: str
+    board_b: str
 
 
 # ---------------- 通用 ----------------
@@ -223,6 +236,62 @@ async def api_generate_domain_framework(board_id: str) -> dict[str, Any]:
     if not obj:
         raise HTTPException(400, "生成失败：该板块暂无材料或 DeepSeek 调用失败")
     return {"ok": True, **obj}
+
+
+# ---------------- 学习加速器（思维模型 / 费曼检查 / 学习记录 / 领域迁移） ----------------
+
+@app.get("/api/frameworks")
+async def api_frameworks():
+    from .agents.frameworks import FRAMEWORKS
+    return {"frameworks": [{"id": k, "name": v["name"]} for k, v in FRAMEWORKS.items()]}
+
+
+@app.get("/api/mental-models")
+async def api_mental_models():
+    from .agents.frameworks import MENTAL_MODELS
+    return {"models": MENTAL_MODELS}
+
+
+@app.post("/api/{board_id}/feynman-check")
+async def api_feynman_check(board_id: str, body: FeynmanIn):
+    _check_board(board_id)
+    text = (body.text or "").strip()
+    if not text:
+        raise HTTPException(400, "请先写下你的理解")
+    item = db.latest_domain_framework(board_id)
+    if not item:
+        raise HTTPException(400, "该板块暂无领域认知框架，请先到学习中心生成")
+    feedback = await learning.feynman_check(item.get("content") or "{}", text)
+    return {"feedback": feedback}
+
+
+@app.post("/api/{board_id}/learned")
+async def api_learned(board_id: str, body: LearnedIn):
+    _check_board(board_id)
+    topic = (body.topic or "").strip()
+    if not topic:
+        raise HTTPException(400, "主题不能为空")
+    lid = db.log_learning(board_id, topic)
+    return {"ok": True, "id": lid}
+
+
+@app.get("/api/learning-log")
+async def api_learning_log():
+    return {"log": db.list_learning_log(), "due": db.due_reviews()}
+
+
+@app.post("/api/transfer")
+async def api_transfer(body: TransferIn):
+    a = (body.board_a or "").strip()
+    b = (body.board_b or "").strip()
+    if a not in config.BOARD_MAP or b not in config.BOARD_MAP:
+        raise HTTPException(400, "请选择两个有效板块")
+    fa = db.latest_domain_framework(a)
+    fb = db.latest_domain_framework(b)
+    fa_obj = json.loads(fa["content"]) if fa else None
+    fb_obj = json.loads(fb["content"]) if fb else None
+    insight = await learning.transfer_insight(a, b, fa_obj, fb_obj)
+    return {"insight": insight}
 
 
 def _ranking_response(board_id: str) -> dict[str, Any]:
