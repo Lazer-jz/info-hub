@@ -58,6 +58,8 @@ CRITIC_ENABLED = _env_bool("CRITIC_ENABLED", True)
 MEMORY_ENABLED = _env_bool("MEMORY_ENABLED", True)
 # 联网搜索是否启用 ddgs（DuckDuckGo 等）；部分网络下会全引擎超时，默认只用 Bing RSS 回退
 WEBSEARCH_DDGS_ENABLED = _env_bool("WEBSEARCH_DDGS_ENABLED", False)
+# 对话联网搜索时，中文问题是否先翻译成英文关键词（额外一次 LLM 调用，较慢；Bing 支持中文，默认关）
+CHAT_QUERY_TRANSLATE = _env_bool("CHAT_QUERY_TRANSLATE", False)
 
 # 抓取网络参数
 HTTP_TIMEOUT = 20          # 单次请求超时（秒）

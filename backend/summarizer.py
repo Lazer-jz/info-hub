@@ -608,8 +608,8 @@ def _build_context(board_id: str, question: str = "") -> str:
     parts = []
     digest = db.latest_digest(board_id)
     if digest:
-        parts.append("【本板块最新简报】\n" + digest["content"][:4000])
-    articles = retrieval.retrieve(board_id, question, top_k=8)
+        parts.append("【本板块最新简报】\n" + digest["content"][:2500])
+    articles = retrieval.retrieve(board_id, question, top_k=6)
     if not articles:
         articles = db.list_articles(board_id, limit=8, min_importance=0)
     if articles:
@@ -623,7 +623,7 @@ def _build_context(board_id: str, question: str = "") -> str:
                 f"[{i}] {a['title']}\n"
                 f"    信源：{a['source_name']}  时间：{a.get('published_at') or '-'}\n"
                 f"    摘要：{summary}\n"
-                f"    内容摘录：{excerpt[:400]}\n"
+                f"    内容摘录：{excerpt[:250]}\n"
                 f"    链接：{a['url']}"
             )
         parts.append("【本板块参考材料（按与问题相关度排序）】\n" + "\n\n".join(lines))
@@ -693,7 +693,7 @@ async def stream_chat(board_id: str, history: list[dict], question: str,
             query = question
             # 中文查询在 DuckDuckGo/Bing 上常被拆成单字（如「杨-米尔斯」只剩「杨」），
             # 返回姓氏/字典类无关结果；先翻译成英文再检索，英文结果质量高得多。
-            if _has_cjk(question):
+            if config.CHAT_QUERY_TRANSLATE and _has_cjk(question):
                 en = await _translate_to_en(question)
                 if en:
                     query = en
@@ -717,7 +717,7 @@ async def stream_chat(board_id: str, history: list[dict], question: str,
         {"role": "assistant", "content": ack},
     ]
     # 只保留最近 12 轮，避免上下文膨胀
-    for m in history[-24:]:
+    for m in history[-12:]:
         messages.append({"role": m["role"], "content": m["content"]})
     messages.append({"role": "user", "content": question})
 

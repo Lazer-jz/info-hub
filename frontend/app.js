@@ -1870,7 +1870,7 @@ createApp({
     const question = ref('');
       const streaming = ref(false);
       const streamText = ref('');
-      const webSearch = ref(true);
+      const webSearch = ref(false);
       const deepResearch = ref(false);
       const deepAnalysis = ref(false);
       const toolOpen = ref(false);
@@ -2292,7 +2292,7 @@ createApp({
         const resp = await fetch(`/api/${current.value}/deep-research`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ question: q }),
+          body: JSON.stringify({ question: q, session_id: activeSession.value }),
         });
         if (!resp.ok) throw new Error(resp.statusText);
         const reader = resp.body.getReader();
@@ -2340,6 +2340,7 @@ createApp({
         streaming.value = false;
         streamText.value = '';
         scrollBottom();
+        try { sessions.value = await api(`/api/${current.value}/sessions`); } catch (_) {}
       }
     }
 
@@ -2351,7 +2352,7 @@ createApp({
         const resp = await fetch(`/api/${current.value}/deep-analysis`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ question: q }),
+          body: JSON.stringify({ question: q, session_id: activeSession.value }),
         });
         if (!resp.ok) throw new Error(resp.statusText);
         const reader = resp.body.getReader();
@@ -2398,6 +2399,7 @@ createApp({
         streaming.value = false;
         streamText.value = '';
         scrollBottom();
+        try { sessions.value = await api(`/api/${current.value}/sessions`); } catch (_) {}
       }
     }
 
@@ -2432,16 +2434,14 @@ createApp({
     async function send() {
       const q = question.value.trim();
       if (!q || streaming.value) return;
-      if (deepAnalysis.value) {
+      if (deepAnalysis.value || deepResearch.value) {
+        if (!activeSession.value) {
+          try { await newSession(); } catch (e) { sessionMsg.value = '创建对话失败：' + e.message; return; }
+        }
         messages.value.push({ role: 'user', content: q });
         question.value = '';
-        await sendDeepAnalysis(q);
-        return;
-      }
-      if (deepResearch.value) {
-        messages.value.push({ role: 'user', content: q });
-        question.value = '';
-        await sendDeepResearch(q);
+        if (deepAnalysis.value) await sendDeepAnalysis(q);
+        else await sendDeepResearch(q);
         return;
       }
       if (!activeSession.value) {

@@ -14,6 +14,7 @@ import asyncio
 import html as _html
 import logging
 import re
+import time
 import urllib.parse
 
 import feedparser
@@ -28,6 +29,10 @@ log = logging.getLogger("websearch")
 # 是否启用 ddgs 由 config.WEBSEARCH_DDGS_ENABLED 控制（默认关，走 Bing RSS）。
 logging.getLogger("ddgs").setLevel(logging.CRITICAL)
 logging.getLogger("ddgs.ddgs").setLevel(logging.CRITICAL)
+
+# 搜索结果内存缓存（TTL 10 分钟），重复问题秒回
+_SEARCH_CACHE: dict[str, tuple[float, list[dict]]] = {}
+_SEARCH_CACHE_TTL = 600.0
 
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/122.0 Safari/537.36")
@@ -134,6 +139,12 @@ async def search_web(query: str, max_results: int = 6, enrich_top: int = 2) -> l
     if not q:
         return []
 
+    cache_key = f"{q}|{max_results}|{enrich_top}"
+    _now = time.time()
+    _hit = _SEARCH_CACHE.get(cache_key)
+    if _hit and _now - _hit[0] < _SEARCH_CACHE_TTL:
+        return _hit[1]
+
     if config.WEBSEARCH_DDGS_ENABLED:
         ddgs_res, bing_res = await asyncio.gather(
             _run(_search_ddgs, q, max_results, timeout=4),
@@ -167,4 +178,8 @@ async def search_web(query: str, max_results: int = 6, enrich_top: int = 2) -> l
     # 附上来源可信度（本地规则评分，零 token），供 AI 参考与前端展示
     for r in results:
         r["credibility"] = source_credibility.score_source(r.get("url", ""), r.get("title", ""))
+    _SEARCH_CACHE[cache_key] = (time.time(), results)
+    if len(_SEARCH_CACHE) > 200:
+        oldest = min(_SEARCH_CACHE, key=lambda k: _SEARCH_CACHE[k][0])
+        _SEARCH_CACHE.pop(oldest, None)
     return results

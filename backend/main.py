@@ -65,6 +65,7 @@ class SearchReqIn(BaseModel):
 
 class DeepResearchIn(BaseModel):
     question: str
+    session_id: str | None = None
 
 
 class CalcIn(BaseModel):
@@ -247,33 +248,62 @@ async def api_refresh_all() -> list[dict[str, Any]]:
 
 # ---------------- 深度研究（多智能体 Plan-Execute-Synthesize） ----------------
 
+def _prep_session(board_id: str, sid: str | None, question: str) -> str | None:
+    """深度研究/分析的可选会话落库：校验归属、写用户消息、首个问题改标题。"""
+    sid = (sid or "").strip() or None
+    if sid and not db.get_session(board_id, sid):
+        raise HTTPException(404, "会话不存在")
+    if sid:
+        if not db.list_messages(board_id, sid):
+            sess = db.get_session(board_id, sid)
+            title = _short_title(question)
+            if sess and title and (not sess.get("title") or str(sess["title"]).startswith("新对话")):
+                db.rename_session(board_id, sid, title)
+        db.add_message(board_id, sid, "user", question)
+    return sid
+
+
 @app.post("/api/{board_id}/deep-research")
 async def api_deep_research(board_id: str, body: DeepResearchIn) -> StreamingResponse:
     _check_board(board_id)
     question = (body.question or "").strip()
     if not question:
         raise HTTPException(400, "问题不能为空")
+    sid = _prep_session(board_id, body.session_id, question)
     run_id = db.create_agent_run(board_id, "deep_research", "plan_execute")
 
     async def gen():
         status = "done"
+        report = ""
         try:
             async for ev in research.deep_research(board_id, question, run_id=run_id):
+                if ev.get("event") == "agent.result" and ev.get("agent") == "editor":
+                    report = (ev.get("payload") or {}).get("report") or report
+                if ev.get("event") == "run.complete" and ev.get("report"):
+                    report = ev.get("report")
                 yield _sse(ev)
         except NoApiKeyError as e:
             status = "failed"
+            report = report or f"⚠️ {e}"
             yield _sse({"event": "agent.error", "message": f"⚠️ {e}"})
         except BudgetExceeded as e:
             status = "failed"
+            report = report or str(e)
             yield _sse({"event": "budget.warn", "message": str(e)})
         except Exception as e:  # noqa: BLE001
             status = "failed"
+            report = report or f"⚠️ 生成失败：{e}"
             yield _sse({"event": "agent.error", "message": f"⚠️ 生成失败：{e}"})
         finally:
             try:
                 db.finish_agent_run(run_id, status, 0)
             except Exception:  # noqa: BLE001
                 pass
+            if sid and report:
+                try:
+                    db.add_message(board_id, sid, "assistant", report)
+                except Exception:  # noqa: BLE001
+                    pass
         yield "data: [DONE]\n\n"
 
     return StreamingResponse(gen(), media_type="text/event-stream")
@@ -287,27 +317,41 @@ async def api_deep_analysis(board_id: str, body: DeepResearchIn) -> StreamingRes
     question = (body.question or "").strip()
     if not question:
         raise HTTPException(400, "问题不能为空")
+    sid = _prep_session(board_id, body.session_id, question)
     run_id = db.create_agent_run(board_id, "deep_analysis", "analysis")
 
     async def gen():
         status = "done"
+        report = ""
         try:
             async for ev in analysis.deep_analysis(board_id, question, run_id=run_id):
+                if ev.get("event") == "agent.result" and ev.get("agent") == "editor":
+                    report = (ev.get("payload") or {}).get("report") or report
+                if ev.get("event") == "run.complete" and ev.get("report"):
+                    report = ev.get("report")
                 yield _sse(ev)
         except NoApiKeyError as e:
             status = "failed"
+            report = report or f"⚠️ {e}"
             yield _sse({"event": "agent.error", "message": f"⚠️ {e}"})
         except BudgetExceeded as e:
             status = "failed"
+            report = report or str(e)
             yield _sse({"event": "budget.warn", "message": str(e)})
         except Exception as e:  # noqa: BLE001
             status = "failed"
+            report = report or f"⚠️ 生成失败：{e}"
             yield _sse({"event": "agent.error", "message": f"⚠️ 生成失败：{e}"})
         finally:
             try:
                 db.finish_agent_run(run_id, status, 0)
             except Exception:  # noqa: BLE001
                 pass
+            if sid and report:
+                try:
+                    db.add_message(board_id, sid, "assistant", report)
+                except Exception:  # noqa: BLE001
+                    pass
         yield "data: [DONE]\n\n"
 
     return StreamingResponse(gen(), media_type="text/event-stream")
