@@ -39,7 +39,8 @@ async def _refine(report: str, question: str, llm: LLMClient) -> str:
 
 
 async def deep_analysis(board_id: str, question: str, framework_id: str = DEFAULT_FRAMEWORK,
-                        llm: LLMClient | None = None, run_id: int | None = None) -> AsyncIterator[dict]:
+                        llm: LLMClient | None = None, run_id: int | None = None,
+                        skip_critic: bool = False, skip_memory: bool = False) -> AsyncIterator[dict]:
     """按指定分析框架执行一次结构化分析，逐阶段 yield 事件；run_id 非空则记录 artifacts。"""
     llm = llm or LLMClient()
     fw = FRAMEWORKS.get(framework_id, FRAMEWORKS[DEFAULT_FRAMEWORK])
@@ -136,13 +137,13 @@ async def deep_analysis(board_id: str, question: str, framework_id: str = DEFAUL
     yield {"event": "agent.result", "agent": "editor", "payload": {"report": report}}
 
     # 5) 批判改稿（可选，1 轮）
-    if config.CRITIC_ENABLED:
+    if config.CRITIC_ENABLED and not skip_critic:
         yield {"event": "agent.start", "agent": "critic"}
         report = await _refine(report, question, llm)
         yield {"event": "agent.result", "agent": "critic", "payload": {"report": report}}
 
     # 6) 记忆（仅记录真实运行；失败不影响主流程）
-    if config.MEMORY_ENABLED and run_id is not None:
+    if config.MEMORY_ENABLED and run_id is not None and not skip_memory:
         try:
             await remember(board_id, question, report)
         except Exception as e:  # noqa: BLE001

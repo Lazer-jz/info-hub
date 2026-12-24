@@ -17,7 +17,7 @@ from pydantic import BaseModel
 
 from . import ai_ranking, config, db, scheduler, summarizer
 from .fetchers import sources as source_fetchers
-from .agents import research, analysis, graph, quant, learning
+from .agents import research, analysis, graph, quant, learning, meta
 from .agents.core import BudgetExceeded, NoApiKeyError
 from .analysis import market
 
@@ -424,6 +424,52 @@ async def api_deep_analysis(board_id: str, body: DeepResearchIn) -> StreamingRes
             async for ev in analysis.deep_analysis(board_id, question, framework_id=body.framework, run_id=run_id):
                 if ev.get("event") == "agent.result" and ev.get("agent") == "editor":
                     report = (ev.get("payload") or {}).get("report") or report
+                if ev.get("event") == "run.complete" and ev.get("report"):
+                    report = ev.get("report")
+                yield _sse(ev)
+        except NoApiKeyError as e:
+            status = "failed"
+            report = report or f"⚠️ {e}"
+            yield _sse({"event": "agent.error", "message": f"⚠️ {e}"})
+        except BudgetExceeded as e:
+            status = "failed"
+            report = report or str(e)
+            yield _sse({"event": "budget.warn", "message": str(e)})
+        except Exception as e:  # noqa: BLE001
+            status = "failed"
+            report = report or f"⚠️ 生成失败：{e}"
+            yield _sse({"event": "agent.error", "message": f"⚠️ 生成失败：{e}"})
+        finally:
+            try:
+                db.finish_agent_run(run_id, status, 0)
+            except Exception:  # noqa: BLE001
+                pass
+            if sid and report:
+                try:
+                    db.add_message(board_id, sid, "assistant", report)
+                except Exception:  # noqa: BLE001
+                    pass
+        yield "data: [DONE]\n\n"
+
+    return StreamingResponse(gen(), media_type="text/event-stream")
+
+
+# ---------------- 全能分析（框架路由 + 多框架并行 + 冲突消解合成） ----------------
+
+@app.post("/api/{board_id}/meta-analysis")
+async def api_meta_analysis(board_id: str, body: DeepResearchIn) -> StreamingResponse:
+    _check_board(board_id)
+    question = (body.question or "").strip()
+    if not question:
+        raise HTTPException(400, "问题不能为空")
+    sid = _prep_session(board_id, body.session_id, question)
+    run_id = db.create_agent_run(board_id, "meta_analysis", "analysis")
+
+    async def gen():
+        status = "done"
+        report = ""
+        try:
+            async for ev in meta.meta_analysis(board_id, question, run_id=run_id):
                 if ev.get("event") == "run.complete" and ev.get("report"):
                     report = ev.get("report")
                 yield _sse(ev)

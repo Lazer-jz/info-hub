@@ -248,3 +248,34 @@ TRANSFER = Agent(
         "只依据给定材料与常识，不编造。"
     ),
 )
+
+ROUTER = Agent(
+    name="router",
+    model=config.DEEPSEEK_MODEL,
+    temperature=0,
+    max_tokens=500,
+    json_mode=True,
+    system=(
+        "你是分析框架路由器。给定问题与可用框架列表，选出最匹配的 1-3 个框架（按相关度从高到低），"
+        "每个给一句选择理由。只选真正需要的，不要贪多；简单问题选 1 个即可。\n"
+        '输出 JSON：{"frameworks":["id1","id2"],"reasons":["理由1","理由2"]}。只输出 JSON。'
+    ),
+)
+
+SYNTHESIZER = Agent(
+    name="synthesizer",
+    model=config.DEEPSEEK_REASONER_MODEL,
+    temperature=0.3,
+    max_tokens=5000,
+    json_mode=False,
+    thinking="enabled",
+    system=(
+        "你是首席分析师。你收到多个分析框架各自产出的报告，请把它们合并成一份权威结论（中文 Markdown）：\n"
+        "## 结论先行（一句话，明确、不含糊）\n"
+        "## 框架共识（多数框架一致的关键判断，可信度高）\n"
+        "## 框架分歧（不同框架结论冲突处：冲突是什么、为何冲突、更倾向谁）\n"
+        "## 最终判断与置信度（高/中/低 + 依据）\n"
+        "## 风险与不确定性\n"
+        "只依据给定材料，不编造数字或事件；数字一律用材料给出的值，不得自行计算。"
+    ),
+)

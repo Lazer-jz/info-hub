@@ -2527,6 +2527,70 @@ createApp({
       }
     }
 
+    async function sendMetaAnalysis(q) {
+      streaming.value = true;
+      streamText.value = '🧭 选择分析框架…';
+      scrollBottom();
+      try {
+        const resp = await fetch(`/api/${current.value}/meta-analysis`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ question: q, session_id: activeSession.value }),
+        });
+        if (!resp.ok) throw new Error(resp.statusText);
+        const reader = resp.body.getReader();
+        const decoder = new TextDecoder('utf-8');
+        const stage = { router: '🧭 选择分析框架…', framework_analysis: '🧩 多框架并行分析…', synthesizer: '🧠 首席分析师合成…' };
+        let buf = '';
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buf += decoder.decode(value, { stream: true });
+          let idx;
+          while ((idx = buf.indexOf('\n\n')) >= 0) {
+            const chunk = buf.slice(0, idx);
+            buf = buf.slice(idx + 2);
+            for (const line of chunk.split('\n')) {
+              if (!line.startsWith('data:')) continue;
+              const data = line.slice(5).trim();
+              if (data === '[DONE]') continue;
+              let ev = null;
+              try { ev = JSON.parse(data); } catch (_) { continue; }
+              if (!ev || !ev.event) continue;
+              const a = ev.agent;
+              const p = ev.payload || {};
+              if (ev.event === 'agent.start') {
+                streamText.value = stage[a] || ('⚙️ ' + (a || '') + '…');
+              } else if (ev.event === 'agent.result') {
+                if (a === 'router' && p.names) {
+                  streamText.value = '🧭 已选框架：' + (p.names || []).join('、') + '，开始并行分析…';
+                } else if (a === 'synthesizer' && p.report) {
+                  streamText.value = p.report;
+                } else {
+                  streamText.value = '✅ ' + (a || '') + ' 完成';
+                }
+              } else if (ev.event === 'run.complete') {
+                if (ev.report) streamText.value = ev.report;
+              } else if (ev.event === 'agent.error') {
+                streamText.value = '⚠️ ' + (ev.message || '全能分析失败');
+              } else if (ev.event === 'budget.warn') {
+                streamText.value = '⚠️ ' + (ev.message || '已超出预算');
+              }
+              scrollBottom();
+            }
+          }
+        }
+        messages.value.push({ role: 'assistant', content: streamText.value || '（无输出）' });
+      } catch (e) {
+        messages.value.push({ role: 'assistant', content: '⚠️ 全能分析失败：' + e.message });
+      } finally {
+        streaming.value = false;
+        streamText.value = '';
+        scrollBottom();
+        try { sessions.value = await api(`/api/${current.value}/sessions`); } catch (_) {}
+      }
+    }
+
     async function runTool() {
       if (toolBusy.value) return;
       toolBusy.value = true;
@@ -2790,6 +2854,7 @@ createApp({
         messages.value.push({ role: 'user', content: q });
         question.value = '';
         if (chatMode.value === 'analysis') await sendDeepAnalysis(q);
+        else if (chatMode.value === 'meta') await sendMetaAnalysis(q);
         else await sendDeepResearch(q);
         return;
       }
