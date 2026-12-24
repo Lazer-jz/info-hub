@@ -1888,6 +1888,10 @@ createApp({
     const framework = ref(null);
     const busyFramework = ref(false);
     const frameworkMsg = ref('');
+    const compareA = ref('ai');
+    const compareB = ref('computer');
+    const compareData = ref(null);
+    const compareBusy = ref(false);
 
     const sessions = ref([]);
     const activeSession = ref('');
@@ -2613,6 +2617,33 @@ createApp({
       tab.value = 'framework';
       moreOpen.value = false;
       loadFramework();
+      loadKnowledge();
+    }
+
+    function lookupTerm(term) {
+      globalQuery.value = term;
+      openGlobalSearch();
+    }
+
+    async function loadCompare() {
+      compareBusy.value = true;
+      try {
+        const [a, b] = await Promise.all([
+          api(`/api/${compareA.value}/domain-framework`),
+          api(`/api/${compareB.value}/domain-framework`),
+        ]);
+        compareData.value = { a, b };
+      } catch (e) {
+        compareData.value = null;
+      } finally {
+        compareBusy.value = false;
+      }
+    }
+
+    function openCompare() {
+      tab.value = 'compare';
+      moreOpen.value = false;
+      loadCompare();
     }
 
     async function send() {
@@ -2905,6 +2936,7 @@ createApp({
       marketEnabled, marketIndicators, stockCode, stockData, marketBusy, marketMsg, loadMarket, analyzeStock, openMarket,
       linePoints,
       framework, busyFramework, frameworkMsg, loadFramework, genFramework, openFramework,
+      compareA, compareB, compareData, compareBusy, loadCompare, openCompare, lookupTerm,
       pendingDelete, deletingSession, sessionMsg,
       notes, noteOpen, activeNoteId, noteContent, noteSaveState, noteEditor, contentArea,
       toggleNotes, newNote, openNote, onNoteInput, deleteNote, noteTitle, fmtNoteTime, noteSaveLabel, noteSaveClass,
