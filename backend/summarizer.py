@@ -15,7 +15,7 @@ from typing import Any, AsyncIterator
 
 import httpx
 
-from . import ai_ranking, config, db, prefilter, retrieval, source_credibility, websearch
+from . import ai_ranking, config, db, prefilter, read_depth, retrieval, source_credibility, websearch
 from .agents.core import LLMClient, NoApiKeyError
 from .agents.graph import extract_graph
 
@@ -39,13 +39,15 @@ SCORE_SYSTEM = """你是严格的信息编辑。只依据提供的材料，输�
 {
   "relevance": 0-10 的整数,
   "summary": "中文摘要，2-3句，讲清事实与影响，不超过120字",
-  "tags": ["标签1", "标签2"]
+  "tags": ["标签1", "标签2"],
+  "depth": "deep 或 skim"
 }
 规则：
 - 与本板块主题无关 → relevance=0。
 - 不得编造材料中不存在的事实、数字或引述。
 - 摘要必须忠实于材料；不确定处写“据报道/材料未详”。
-- 摘要末尾用 [来源:信源名] 标注。"""
+- 摘要末尾用 [来源:信源名] 标注。
+- depth 表示阅读深度建议：材料含关键数据/统计口径/论证推导/方法论，或存在争议与反常结论、需读原文核实时填 "deep"；仅为例行短讯、低信息密度、结论一目了然时填 "skim"。"""
 
 
 async def score_article(board_id: str, article: dict) -> dict | None:
@@ -80,10 +82,14 @@ async def score_article(board_id: str, article: dict) -> dict | None:
                 article.get("url", ""), article.get("source_name", "")
             )
             importance = round(rel * factor, 2)
+        depth = str(obj.get("depth", "")).strip().lower()
+        if depth not in ("deep", "skim"):
+            depth = read_depth.infer_read_depth(board_id, article)
         return {
             "summary": str(obj.get("summary", "")).strip()[:400],
             "importance": importance,
             "tags": [str(t) for t in obj.get("tags", [])][:5],
+            "depth": depth,
         }
     except Exception as e:  # noqa: BLE001
         log.error("摘要失败 %s: %s", article.get("url"), e)
@@ -100,14 +106,14 @@ async def summarize_board(board_id: str, limit: int = 40) -> dict:
         # 本地粗筛：配置了搜索要求的板块，先用 jieba+rapidfuzz 过滤明显无关的文章，
         # 减少 DeepSeek 调用、省 token；未配置搜索要求则全量打分。
         if not prefilter.should_score(board_id, a.get("title", ""), a.get("content", "")):
-            db.update_article_summary(a["id"], "", 0, [])
+            db.update_article_summary(a["id"], "", 0, [], "skim")
             continue
         result = await score_article(board_id, a)
         if result is None:
             # 相关性为 0：标记为已处理但低分，避免反复重试
-            db.update_article_summary(a["id"], "", 0, [])
+            db.update_article_summary(a["id"], "", 0, [], "skim")
             continue
-        db.update_article_summary(a["id"], result["summary"], result["importance"], result["tags"])
+        db.update_article_summary(a["id"], result["summary"], result["importance"], result["tags"], result.get("depth", "skim"))
         scored += 1
 
     digest = await generate_digest(board_id)
@@ -480,10 +486,19 @@ async def generate_domain_framework(board_id: str) -> dict | None:
     try:
         raw = await _chat(
             [{"role": "system", "content": DOMAIN_MENTOR_SYSTEM}, {"role": "user", "content": user}],
-            model=config.DEEPSEEK_REASONER_MODEL, temperature=0.3, max_tokens=5000,
+            model=config.DEEPSEEK_REASONER_MODEL, temperature=0.3, max_tokens=8000,
             json_mode=True, thinking="enabled",
         )
-        obj = _parse(raw)
+        try:
+            obj = _parse(raw)
+        except (json.JSONDecodeError, ValueError) as first_err:
+            # pro + 思考模式下 JSON 偶发不干净，改用 flash 兜底重试一次
+            log.warning("领域认知 pro 解析失败 %s：%s，改用 flash 重试", board_id, first_err)
+            raw = await _chat(
+                [{"role": "system", "content": DOMAIN_MENTOR_SYSTEM}, {"role": "user", "content": user}],
+                model=config.DEEPSEEK_MODEL, temperature=0.2, max_tokens=8000, json_mode=True,
+            )
+            obj = _parse(raw)
         db.save_domain_framework(board_id, digest_id, json.dumps(obj, ensure_ascii=False))
         return obj
     except Exception as e:  # noqa: BLE001

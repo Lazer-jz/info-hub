@@ -4,14 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ONEPIECE</title>
-  <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/vue@3/dist/vue.global.prod.js"></script>
   <!-- Lucide：现代图标库中使用量最高（26.6k★），Vue3 官方支持，CDN 零配置 -->
-  <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
   <!-- autosize：笔记输入框随内容自动长高（jackmoore/autosize，MIT） -->
-  <script src="https://unpkg.com/autosize@6.0.1/dist/autosize.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/autosize@6.0.1/dist/autosize.min.js"></script>
   <!-- split.js：笔记栏与内容区可拖拽分栏（nathancahill/Split.js，MIT） -->
-  <script src="https://unpkg.com/split.js@1.6.5/dist/split.min.js"></script>
-  <link rel="stylesheet" href="/static/style.css?v=31" />
+  <script src="https://cdn.jsdelivr.net/npm/split.js@1.6.5/dist/split.min.js"></script>
+  <link rel="stylesheet" href="/static/style.css?v=32" />
 </head>
 <body>
   <div id="app" v-cloak>
@@ -236,6 +236,14 @@
                 <option value="importance">最有价值</option>
               </select>
             </label>
+            <label class="filter" title="按阅读深度筛选：精读 = 需读原文（含关键数据/论证/方法论），扫读 = 看摘要即可">
+              <span v-html="icon('book-open', 14)"></span> 阅读深度
+              <select v-model="depthFilter">
+                <option value="all">全部</option>
+                <option value="deep">精读</option>
+                <option value="skim">扫读</option>
+              </select>
+            </label>
             <button class="btn-sr" @click="toggleSearchReq" :title="searchReq ? '修改本板块搜索要求' : '设置本板块搜索要求'">
               <span v-html="icon('sliders-horizontal', 15)"></span> 搜索要求
               <span v-if="searchReq" class="sr-dot"></span>
@@ -354,6 +362,11 @@
                       :title="'来源可信度 ' + a.authority.score + '/100（' + a.authority.label + '）'">
                   <span v-html="icon('shield', 11)"></span> {{ a.authority.label }}
                 </span>
+                <span v-if="a.read_depth" class="depth-badge" :class="a.read_depth === 'deep' ? 'depth-deep' : 'depth-skim'"
+                      :title="a.read_depth === 'deep' ? '建议精读原文：含关键数据/论证/与目标强相关' : '快速扫读即可，看摘要就够'">
+                  <span v-html="icon(a.read_depth === 'deep' ? 'book-open' : 'eye', 11)"></span>
+                  {{ a.read_depth === 'deep' ? '精读' : '扫读' }}
+                </span>
                 <span class="meta-time"><span v-html="icon('calendar-days', 12)"></span> {{ a.published_at || a.created_at }}</span>
                 <span v-for="t in a.tags" :key="t" class="tag">{{ t }}</span>
               </div>
@@ -384,6 +397,11 @@
                       :class="a.authority.level === '高' ? 'auth-high' : (a.authority.level === '中' ? 'auth-mid' : 'auth-low')"
                       :title="'来源可信度 ' + a.authority.score + '/100（' + a.authority.label + '）'">
                   <span v-html="icon('shield', 11)"></span> {{ a.authority.label }}
+                </span>
+                <span v-if="a.read_depth" class="depth-badge" :class="a.read_depth === 'deep' ? 'depth-deep' : 'depth-skim'"
+                      :title="a.read_depth === 'deep' ? '建议精读原文：含关键数据/论证/与目标强相关' : '快速扫读即可，看摘要就够'">
+                  <span v-html="icon(a.read_depth === 'deep' ? 'book-open' : 'eye', 11)"></span>
+                  {{ a.read_depth === 'deep' ? '精读' : '扫读' }}
                 </span>
                 <span class="meta-time"><span v-html="icon('calendar-days', 12)"></span> {{ a.published_at || a.created_at }}</span>
               </div>
@@ -1128,6 +1146,6 @@
       </div>
     </div>
   </div>
-  <script src="/static/app.js?v=29"></script>
+  <script src="/static/app.js?v=31"></script>
 </body>
 </html>

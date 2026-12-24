@@ -1825,6 +1825,14 @@ const ANALYSIS_FRAMEWORKS = [
   { id: 'dupont', name: '杜邦分析' },
   { id: 'first_principles', name: '第一性原理' },
   { id: 'dalio_debt', name: '达利欧·债务周期' },
+  { id: 'compounding', name: '复利思维' },
+  { id: 'circle_competence', name: '能力圈' },
+  { id: 'opportunity_cost', name: '机会成本' },
+  { id: 'survivorship', name: '幸存者偏差' },
+  { id: 'feedback_loop', name: '反馈回路' },
+  { id: 'second_order', name: '二阶效应' },
+  { id: 'bayesian', name: '贝叶斯思维' },
+  { id: 'antifragile', name: '反脆弱' },
 ];
 
 const WORLD_TREE_LEVELS = [
@@ -1876,6 +1884,7 @@ createApp({
     const keyword = ref('');
     const minImportance = ref(0);
     const sortOrder = ref('time');
+    const depthFilter = ref('all');   // 'all' | 'deep' | 'skim' 阅读深度筛选
     const busy = ref(false);
     const busyAll = ref(false);
     const msg = ref('');
@@ -2037,18 +2046,24 @@ createApp({
       return [...s].sort();
     });
     const displayedArticles = computed(() => {
-      if (current.value !== 'github') return articles.value;
-      return articles.value.filter(a => {
-        const isTop = (a.source_name || '').includes('高星榜');
-        const isTrending = (a.source_name || '').includes('高增长');
-        if (githubRank.value === 'top' && !isTop) return false;
-        if (githubRank.value === 'trending' && !isTrending) return false;
-        if (githubLang.value !== 'all') {
-          const m = (a.content || '').match(/语言：([^\n]+)/);
-          if (!m || m[1].trim() !== githubLang.value) return false;
-        }
-        return true;
-      });
+      let list = articles.value;
+      if (current.value === 'github') {
+        list = list.filter(a => {
+          const isTop = (a.source_name || '').includes('高星榜');
+          const isTrending = (a.source_name || '').includes('高增长');
+          if (githubRank.value === 'top' && !isTop) return false;
+          if (githubRank.value === 'trending' && !isTrending) return false;
+          if (githubLang.value !== 'all') {
+            const m = (a.content || '').match(/语言：([^\n]+)/);
+            if (!m || m[1].trim() !== githubLang.value) return false;
+          }
+          return true;
+        });
+      }
+      if (depthFilter.value !== 'all') {
+        list = list.filter(a => (a.read_depth || 'skim') === depthFilter.value);
+      }
+      return list;
     });
 
     // C3 事件时间线（politics 按日期分组）
@@ -2141,6 +2156,13 @@ createApp({
       searchReqMsg.value = '';
       digestMode.value = 'expert';
       moreOpen.value = false;
+      feynmanText.value = '';
+      feynmanResult.value = '';
+      transferResult.value = '';
+      stockData.value = null;
+      marketMsg.value = '';
+      frameworkMsg.value = '';
+      compareData.value = null;
       await Promise.all([loadDigest(), loadArticles(), loadPlainExplain(), loadKnowledge(), loadRanking(), loadSessions(), loadSearchReq()]);
     }
 
@@ -3040,7 +3062,7 @@ createApp({
       boards, current, home, status, tab, currentBoard, knowledgeEnabled, rankingEnabled, timelineEnabled, timelineData, timelineGroups, biographyEnabled, bioEraOptions, bioCategoryOptions, filteredBios, activeBioData,
       worldTree, boardGroups, goHome, branchPath, nodeStyle, levelStyle,
       articles, digest, plainExplain, busyExplain, knowledge, busyKnowledge, openNoun, ranking, activeScenario, activeScenarioData, scenarioGroups, busyRanking, rankingMsg, activeMilestone, bioEra, bioCategory, activeBio,
-      keyword, minImportance, sortOrder, busy, busyAll, msg,
+      keyword, minImportance, sortOrder, depthFilter, busy, busyAll, msg,
       sessions, activeSession, activeSessionTitle, messages, question, streaming, streamText, webSearch, chatMode, analysisFramework, msgBox,
       toolOpen, toolMode, toolInput, toolData, toolResult, toolBusy, runTool,
       moreOpen, digestMode, expandedArticles, toggleArticle, globalQuery, globalResults, globalBusy, globalSearched, runGlobalSearch, openGlobalSearch,
