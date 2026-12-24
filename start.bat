@@ -24,9 +24,9 @@ if errorlevel 1 (
     )
 )
 
-start "" /min "%PY%" -c "import time,webbrowser; time.sleep(2); webbrowser.open('http://127.0.0.1:18760')"
+start "" /min "%PY%" -c "import time,os,subprocess; time.sleep(2); url='http://127.0.0.1:18760'; paths=[os.path.join(os.environ.get('ProgramFiles(x86)',''),'Microsoft','Edge','Application','msedge.exe'),os.path.join(os.environ.get('ProgramFiles',''),'Microsoft','Edge','Application','msedge.exe'),os.path.join(os.environ.get('LocalAppData',''),'Microsoft','Edge','Application','msedge.exe')]; edge=next((p for p in paths if p and os.path.isfile(p)),None); subprocess.Popen([edge,'--new-window',url]) if edge else os.startfile(url)"
 echo Server starting at http://127.0.0.1:18760
-echo Browser will open automatically. Close this window to stop.
+echo Edge will open automatically. Close this window to stop.
 echo.
 
 "%PY%" -m uvicorn backend.main:app --host 127.0.0.1 --port 18760
