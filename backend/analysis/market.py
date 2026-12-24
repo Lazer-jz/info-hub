@@ -43,10 +43,10 @@ def _import_ak():
 # ---------- 宏观指标（权威源：国家统计局 / 央行） ----------
 
 _MACRO_SPEC = {
-    "pmi": ("macro_china_pmi", "制造业 PMI", "制造业-指数", "日期"),
-    "cpi": ("macro_china_cpi_monthly", "CPI 同比(%)", "今值", "日期"),
-    "gdp": ("macro_china_gdp_yearly", "GDP 同比(%)", "今值", "日期"),
-    "lpr": ("macro_china_lpr", "贷款市场报价利率 LPR(%)", "1年期LPR", "日期"),
+    "pmi": ("macro_china_pmi", "制造业 PMI", "制造业-指数", "月份"),
+    "cpi": ("macro_china_cpi", "CPI 同比(%)", "全国-同比增长", "月份"),
+    "ppi": ("macro_china_ppi", "PPI 同比(%)", "当月同比增长", "月份"),
+    "gdp": ("macro_china_gdp", "GDP 同比(%)", "国内生产总值-同比增长", "季度"),
 }
 
 
@@ -75,7 +75,8 @@ def fetch_macro(indicator_key: str) -> dict:
         return {"ok": False, "note": f"数据源调用失败：{e}"}
     if df is None or value_col not in df.columns or date_col not in df.columns:
         return {"ok": False, "note": f"数据源返回格式异常（缺列）"}
-    rows = df[[date_col, value_col]].dropna().tail(60).values.tolist()
+    # AKShare 宏观数据多为「新→旧」降序；取最新 60 条并反转为时间正序
+    rows = df[[date_col, value_col]].dropna().head(60).iloc[::-1].values.tolist()
     dates = [str(r[0]) for r in rows]
     values = [float(r[1]) for r in rows]
     result = {
@@ -104,7 +105,7 @@ def fetch_stock(code: str, adjust: str = "qfq") -> dict:
     if ak is None:
         return {"ok": False, "note": "未安装 akshare，无法拉取行情"}
     try:
-        df = ak.stock_zh_a_hist(symbol=code, period="daily", adjust=adjust)
+        df = ak.stock_zh_a_hist_em(symbol=code, period="daily", adjust=adjust)
     except Exception as e:  # noqa: BLE001
         return {"ok": False, "note": f"行情调用失败：{e}"}
     if df is None or "收盘" not in df.columns or "日期" not in df.columns:
