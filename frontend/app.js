@@ -2734,6 +2734,8 @@ createApp({
 
     async function loadCompare() {
       compareBusy.value = true;
+      compareData.value = null;
+      transferResult.value = '';
       try {
         const [a, b] = await Promise.all([
           api(`/api/${compareA.value}/domain-framework`),
