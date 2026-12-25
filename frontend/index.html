@@ -12,7 +12,7 @@
   <script src="https://cdn.jsdelivr.net/npm/autosize@6.0.1/dist/autosize.min.js"></script>
   <!-- split.js：笔记栏与内容区可拖拽分栏（nathancahill/Split.js，MIT） -->
   <script src="https://cdn.jsdelivr.net/npm/split.js@1.6.5/dist/split.min.js"></script>
-  <link rel="stylesheet" href="/static/style.css?v=38" />
+  <link rel="stylesheet" href="/static/style.css?v=39" />
 </head>
 <body>
   <div id="app" v-cloak>
@@ -497,10 +497,8 @@
             <button class="btn-primary" @click="loadCompare" :disabled="compareBusy">
               <span v-html="icon(compareBusy ? 'loader' : 'refresh-cw', 14, compareBusy ? 'spin' : '')"></span> 对比
             </button>
-            <button class="btn-sr" @click="runTransfer" :disabled="transferBusy">
-              <span v-html="icon('shuffle', 14)"></span> 底层逻辑能否迁移？
-            </button>
           </div>
+          <div v-if="compareInsight" class="cmp-insight markdown" v-html="renderMarkdown(compareInsight)"></div>
           <div v-if="compareData" class="cmp-grid">
             <div v-for="side in ['a', 'b']" :key="side" class="cmp-col">
               <div class="cmp-col-title">{{ side === 'a' ? (boards.find(x => x.id === compareA) || {}).name : (boards.find(x => x.id === compareB) || {}).name }}</div>
@@ -515,7 +513,6 @@
               </template>
             </div>
           </div>
-          <div v-if="transferResult" class="transfer-result markdown" v-html="renderMarkdown(transferResult)"></div>
         </section>
 
         <!-- 思维模型库视图 -->
@@ -1157,6 +1154,6 @@
       </div>
     </div>
   </div>
-  <script src="/static/app.js?v=34"></script>
+  <script src="/static/app.js?v=35"></script>
 </body>
 </html>

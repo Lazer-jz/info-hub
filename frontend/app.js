@@ -1920,6 +1920,7 @@ createApp({
     const dueReviews = ref([]);
     const transferResult = ref('');
     const transferBusy = ref(false);
+    const compareInsight = ref('');
 
     const sessions = ref([]);
     const activeSession = ref('');
@@ -2735,15 +2736,18 @@ createApp({
     async function loadCompare() {
       compareBusy.value = true;
       compareData.value = null;
-      transferResult.value = '';
+      compareInsight.value = '';
       try {
-        const [a, b] = await Promise.all([
-          api(`/api/${compareA.value}/domain-framework`),
-          api(`/api/${compareB.value}/domain-framework`),
-        ]);
-        compareData.value = { a, b };
+        const r = await api('/api/compare', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ board_a: compareA.value, board_b: compareB.value }),
+        });
+        compareData.value = { a: r.framework_a, b: r.framework_b };
+        compareInsight.value = r.insight || '';
       } catch (e) {
         compareData.value = null;
+        compareInsight.value = '⚠️ ' + e.message;
       } finally {
         compareBusy.value = false;
       }
@@ -3142,7 +3146,7 @@ createApp({
       feynmanText, feynmanResult, feynmanBusy, checkFeynman, markLearned, saveFrameworkNote,
       mentalModels, allFrameworks, loadMentalModels, openModels,
       learningLog, dueReviews, loadLearningLog, openReview,
-      transferResult, transferBusy, runTransfer,
+      transferResult, transferBusy, runTransfer, compareInsight,
       pendingDelete, deletingSession, sessionMsg,
       notes, noteOpen, activeNoteId, noteContent, noteSaveState, noteEditor, contentArea,
       toggleNotes, newNote, openNote, onNoteInput, deleteNote, noteTitle, fmtNoteTime, noteSaveLabel, noteSaveClass,

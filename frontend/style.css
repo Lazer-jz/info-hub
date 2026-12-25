@@ -1282,6 +1282,9 @@ button.fw-concept-name:hover { color: var(--primary-2); text-decoration: underli
 .cmp-item ul { margin: 4px 0 0; padding-left: 16px; }
 .cmp-item li { line-height: 1.6; margin: 2px 0; }
 .cmp-empty { font-size: 12.5px; color: var(--faint); padding: 20px 0; }
+.cmp-insight { margin-bottom: 16px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 18px; }
+.cmp-insight h2 { margin: 12px 0 6px; font-size: 14px; }
+.cmp-insight h2:first-child { margin-top: 0; }
 @media (max-width: 860px) { .cmp-grid { grid-template-columns: 1fr; } }
 
 .kn-flat { display: flex; flex-direction: column; gap: 10px; }

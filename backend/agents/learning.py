@@ -47,3 +47,31 @@ async def transfer_insight(board_a: str, board_b: str, fa: dict | None, fb: dict
     except Exception as e:  # noqa: BLE001
         log.warning("领域迁移失败: %s", e)
         return f"⚠️ 领域迁移失败：{e}"
+
+
+async def compare_insight(board_a: str, board_b: str, fa: dict | None, fb: dict | None,
+                          llm: LLMClient | None = None) -> str:
+    """智能领域对比：输出共识/差异/可迁移洞察/置信度的综合报告。"""
+    llm = llm or LLMClient()
+
+    def _brief(f, name):
+        if not f:
+            return f"{name}：暂无认知框架"
+        return (
+            f"{name}：\n- 一句话定位：{f.get('一句话定位', '')}\n"
+            f"- 底层逻辑：{f.get('底层逻辑', '')}\n"
+            f"- 核心原理：{'；'.join(f.get('核心原理', []) or [])}\n"
+            f"- 当前阶段：{f.get('当前阶段', '')}\n"
+            f"- 发展路径：{'；'.join(f.get('发展路径', []) or [])}"
+        )
+
+    prompt = (
+        f"【领域 A：{board_a}】\n{_brief(fa, board_a)}\n\n"
+        f"【领域 B：{board_b}】\n{_brief(fb, board_b)}\n\n"
+        "请输出精准的跨领域对比洞察。"
+    )
+    try:
+        return await registry.COMPARATOR.run(prompt, llm)
+    except Exception as e:  # noqa: BLE001
+        log.warning("领域对比失败: %s", e)
+        return f"⚠️ 领域对比失败：{e}"

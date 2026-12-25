@@ -294,6 +294,30 @@ async def api_transfer(body: TransferIn):
     return {"insight": insight}
 
 
+async def _ensure_framework(board_id: str) -> dict | None:
+    """取领域认知框架；缺失则自动生成（供领域对比用）。"""
+    item = db.latest_domain_framework(board_id)
+    if item and item.get("content"):
+        try:
+            return json.loads(item["content"])
+        except (json.JSONDecodeError, TypeError):
+            pass
+    return await summarizer.generate_domain_framework(board_id)
+
+
+@app.post("/api/compare")
+async def api_compare(body: TransferIn):
+    """智能领域对比：自动生成缺失框架 + 综合对比洞察。"""
+    a = (body.board_a or "").strip()
+    b = (body.board_b or "").strip()
+    if a not in config.BOARD_MAP or b not in config.BOARD_MAP:
+        raise HTTPException(400, "请选择两个有效板块")
+    fa_obj = await _ensure_framework(a)
+    fb_obj = await _ensure_framework(b)
+    insight = await learning.compare_insight(a, b, fa_obj, fb_obj)
+    return {"insight": insight, "framework_a": fa_obj, "framework_b": fb_obj}
+
+
 def _ranking_response(board_id: str) -> dict[str, Any]:
     """组装排行响应：优先返回 AI 更新后入库的版本，否则返回内置快照。"""
     seed = ai_ranking.get_ranking()

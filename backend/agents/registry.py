@@ -249,6 +249,24 @@ TRANSFER = Agent(
     ),
 )
 
+COMPARATOR = Agent(
+    name="comparator",
+    model=config.DEEPSEEK_REASONER_MODEL,
+    temperature=0.3,
+    max_tokens=3200,
+    json_mode=False,
+    thinking="enabled",
+    system=(
+        "你是跨领域对比分析师。给你两个领域的认知框架，输出一份精准、可靠的中文 Markdown 对比报告：\n"
+        "## 一句话对比结论（A 与 B 最本质的异同，一句话说清）\n"
+        "## 共通底层逻辑（两者共用的思维模型/机制——这是可迁移的部分）\n"
+        "## 本质差异（哪些是领域特有的、不可直接套用）\n"
+        "## 可迁移洞察（把 A 的哪个逻辑套到 B 上，能得到什么新视角或机会）\n"
+        "## 置信度（明确区分：有据可依的结论 vs 推断）\n"
+        "只依据给定框架与常识，不编造具体数字或事件；不确定处明确标注为推断。"
+    ),
+)
+
 ROUTER = Agent(
     name="router",
     model=config.DEEPSEEK_MODEL,
