@@ -2759,6 +2759,11 @@ createApp({
       loadCompare();
     }
 
+    function resetCompare() {
+      compareData.value = null;
+      compareInsight.value = '';
+    }
+
     async function checkFeynman() {
       const t = feynmanText.value.trim();
       if (!t || feynmanBusy.value) return;
@@ -3142,7 +3147,7 @@ createApp({
       marketEnabled, marketIndicators, stockCode, stockData, marketBusy, marketMsg, loadMarket, analyzeStock, openMarket,
       linePoints,
       framework, busyFramework, frameworkMsg, loadFramework, genFramework, openFramework,
-      compareA, compareB, compareData, compareBusy, loadCompare, openCompare, lookupTerm,
+      compareA, compareB, compareData, compareBusy, loadCompare, openCompare, resetCompare, lookupTerm,
       feynmanText, feynmanResult, feynmanBusy, checkFeynman, markLearned, saveFrameworkNote,
       mentalModels, allFrameworks, loadMentalModels, openModels,
       learningLog, dueReviews, loadLearningLog, openReview,

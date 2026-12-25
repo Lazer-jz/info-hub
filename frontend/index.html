@@ -487,11 +487,11 @@
             <span class="section-count">跨板块底层逻辑对照</span>
           </div>
           <div class="cmp-selects">
-            <select v-model="compareA" class="cmp-select" @change="loadCompare">
+            <select v-model="compareA" class="cmp-select" @change="resetCompare">
               <option v-for="b in boards" :key="b.id" :value="b.id">{{ b.name }}</option>
             </select>
             <span class="cmp-vs">VS</span>
-            <select v-model="compareB" class="cmp-select" @change="loadCompare">
+            <select v-model="compareB" class="cmp-select" @change="resetCompare">
               <option v-for="b in boards" :key="b.id" :value="b.id">{{ b.name }}</option>
             </select>
             <button class="btn-primary" @click="loadCompare" :disabled="compareBusy">
@@ -1154,6 +1154,6 @@
       </div>
     </div>
   </div>
-  <script src="/static/app.js?v=35"></script>
+  <script src="/static/app.js?v=36"></script>
 </body>
 </html>
