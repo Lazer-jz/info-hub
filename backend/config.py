@@ -120,6 +120,8 @@ BOARDS: list[dict] = [
      "desc": "数学界重点突破与前沿论文"},
     {"id": "ai",         "name": "顶级AI动态", "interval": 60,
      "desc": "国外顶级 AI 实验室的发展动态与重大突破"},
+    {"id": "papers",     "name": "AI论文", "interval": 360,
+     "desc": "AI 领域高热度 / 新发布论文（arXiv 预印本 + HuggingFace 每日精选）"},
     {"id": "computer",   "name": "计算机", "interval": 120,
      "desc": "计算机科学、系统、编程语言与计算理论前沿"},
     {"id": "translation", "name": "语言翻译", "interval": 180,
@@ -290,6 +292,20 @@ SOURCES: list[dict] = [
      "url": "https://huggingface.co/api/daily_papers"},
     {"id": "arxiv_ai", "board": "ai", "name": "arXiv cs.AI", "type": "rss", "enabled": True,
      "url": "https://export.arxiv.org/rss/cs.AI"},
+
+    # AI 论文（高热度 / 新发布，权威学术源）
+    {"id": "hf_daily", "board": "papers", "name": "HuggingFace 每日精选", "type": "api", "enabled": True,
+     "url": "https://huggingface.co/api/daily_papers"},
+    {"id": "arxiv_csai_p", "board": "papers", "name": "arXiv cs.AI", "type": "rss", "enabled": True,
+     "url": "https://rss.arxiv.org/rss/cs.AI"},
+    {"id": "arxiv_cslg_p", "board": "papers", "name": "arXiv cs.LG", "type": "rss", "enabled": True,
+     "url": "https://rss.arxiv.org/rss/cs.LG"},
+    {"id": "arxiv_cscl_p", "board": "papers", "name": "arXiv cs.CL", "type": "rss", "enabled": True,
+     "url": "https://rss.arxiv.org/rss/cs.CL"},
+    {"id": "arxiv_cscv_p", "board": "papers", "name": "arXiv cs.CV", "type": "rss", "enabled": True,
+     "url": "https://rss.arxiv.org/rss/cs.CV"},
+    {"id": "arxiv_csne_p", "board": "papers", "name": "arXiv cs.NE", "type": "rss", "enabled": True,
+     "url": "https://rss.arxiv.org/rss/cs.NE"},
 
     # 金融投资（央行 / 权威财经媒体，客观事实性市场资讯）
     {"id": "fed", "board": "finance", "name": "Federal Reserve（美联储·货币政策）", "type": "rss", "enabled": True,

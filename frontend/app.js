@@ -44,6 +44,7 @@ const BOARD_ICONS = {
   github: 'github',
   math: 'sigma',
   ai: 'bot',
+  papers: 'file-text',
   computer: 'cpu',
   translation: 'languages',
   biography: 'id-card',

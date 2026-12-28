@@ -153,7 +153,7 @@ async def fetch_github(kind: str) -> list[dict[str, Any]]:
 
 
 async def fetch_hf_papers(url: str) -> list[dict[str, Any]]:
-    """HuggingFace Daily Papers JSON → 标准化条目。"""
+    """HuggingFace Daily Papers JSON → 标准化条目（含点赞热度信号）。"""
     data = await fetch_json(url)
     if not isinstance(data, list):
         return []
@@ -164,9 +164,11 @@ async def fetch_hf_papers(url: str) -> list[dict[str, Any]]:
         pid = paper.get("id") or ""
         if not title:
             continue
+        upvotes = int(p.get("upvotes") or p.get("numUpvotes") or 0)
         link = f"https://huggingface.co/papers/{pid}" if pid else ""
+        heat = f"  🔥{upvotes}" if upvotes else ""
         items.append({
-            "title": title,
+            "title": title + heat,
             "url": link,
             "published_at": paper.get("publishedAt"),
             "content": (paper.get("summary") or "")[: config.MAX_CONTENT_CHARS],
