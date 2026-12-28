@@ -22,6 +22,16 @@ log = logging.getLogger("fetcher")
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/122.0 Safari/537.36")
 
+_bili_sem: "asyncio.Semaphore | None" = None
+
+
+def _bili_semaphore() -> "asyncio.Semaphore":
+    """Bilibili 并发限流：人物较多时避免触发风控。"""
+    global _bili_sem
+    if _bili_sem is None:
+        _bili_sem = asyncio.Semaphore(4)
+    return _bili_sem
+
 
 def _http_client() -> httpx.AsyncClient:
     return httpx.AsyncClient(
@@ -309,11 +319,12 @@ async def fetch_bilibili(query: str) -> list[dict[str, Any]]:
         return []
     now_ts = int(datetime.now(timezone.utc).timestamp())
     since_ts = now_ts - 180 * 86400
-    try:
-        result = await bili_search.search(query, page=1)
-    except Exception as e:  # noqa: BLE001
-        log.warning("Bilibili 搜索失败 %s: %s", query, e)
-        return []
+    async with _bili_semaphore():
+        try:
+            result = await bili_search.search(query, page=1)
+        except Exception as e:  # noqa: BLE001
+            log.warning("Bilibili 搜索失败 %s: %s", query, e)
+            return []
     out: list[dict[str, Any]] = []
     for group in (result or {}).get("result", []) if isinstance(result, dict) else []:
         if not isinstance(group, dict) or group.get("result_type") != "video":

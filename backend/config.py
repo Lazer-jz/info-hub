@@ -141,19 +141,41 @@ KNOWLEDGE_BOARDS = set(BOARD_IDS) - {"biography"}
 # 启用「AI 排行」功能的板块（按使用场景展示主流大模型排行）
 RANKING_BOARDS = {"ai"}
 
-# ---------- 人物播客：主流人物名单（姓名 + YouTube 搜索关键词） ----------
-# 覆盖科技 / 创业 / 投资 / 思想领袖等当代主流人物；可按需增删。
+# ---------- 人物播客：主流人物名单（姓名 + YouTube/Bilibili 搜索关键词） ----------
+# 覆盖科技 / 金融 / AI / 加密 / 创业 / 思想等领域的巨头与领袖；可按需增删。
 PERSONS: list[dict] = [
-    {"id": "justin_sun",   "name": "孙宇晨",   "query": "孙宇晨 访谈"},
-    {"id": "elon_musk",    "name": "马斯克",   "query": "Elon Musk 访谈"},
-    {"id": "sam_altman",   "name": "奥特曼",   "query": "Sam Altman 访谈"},
-    {"id": "jensen_huang", "name": "黄仁勋",   "query": "黄仁勋 访谈"},
-    {"id": "ray_dalio",    "name": "达利欧",   "query": "Ray Dalio 访谈"},
-    {"id": "warren_buffett", "name": "巴菲特", "query": "巴菲特 访谈"},
-    {"id": "naval",        "name": "Naval",    "query": "Naval Ravikant 播客"},
-    {"id": "lei_jun",      "name": "雷军",     "query": "雷军 访谈"},
-    {"id": "jack_ma",      "name": "马云",     "query": "马云 演讲 访谈"},
-    {"id": "zhang_yiming", "name": "张一鸣",   "query": "张一鸣 访谈"},
+    # 科技公司巨头
+    {"id": "elon_musk",    "name": "马斯克",     "query": "马斯克 访谈", "category": "科技"},
+    {"id": "jensen_huang", "name": "黄仁勋",     "query": "黄仁勋 访谈", "category": "科技"},
+    {"id": "tim_cook",     "name": "库克",       "query": "苹果 库克 访谈", "category": "科技"},
+    {"id": "nadella",      "name": "纳德拉",     "query": "微软 纳德拉 访谈", "category": "科技"},
+    {"id": "zuckerberg",   "name": "扎克伯格",   "query": "扎克伯格 访谈", "category": "科技"},
+    {"id": "bezos",        "name": "贝佐斯",     "query": "贝佐斯 访谈", "category": "科技"},
+    {"id": "bill_gates",   "name": "比尔·盖茨",  "query": "比尔盖茨 访谈", "category": "科技"},
+    {"id": "pichai",       "name": "皮查伊",     "query": "谷歌 皮查伊 访谈", "category": "科技"},
+    # 金融公司巨头
+    {"id": "warren_buffett", "name": "巴菲特",   "query": "巴菲特 访谈", "category": "金融"},
+    {"id": "ray_dalio",    "name": "达利欧",     "query": "达利欧 访谈", "category": "金融"},
+    {"id": "charlie_munger", "name": "查理·芒格", "query": "查理芒格 访谈", "category": "金融"},
+    {"id": "schwarzman",   "name": "苏世民",     "query": "苏世民 访谈", "category": "金融"},
+    {"id": "larry_fink",   "name": "拉里·芬克",  "query": "贝莱德 拉里芬克", "category": "金融"},
+    {"id": "jim_simons",   "name": "西蒙斯",     "query": "詹姆斯西蒙斯 访谈", "category": "金融"},
+    # AI 公司巨头 / 学术领袖
+    {"id": "sam_altman",   "name": "奥特曼",     "query": "奥特曼 访谈", "category": "AI"},
+    {"id": "hassabis",     "name": "哈萨比斯",   "query": "哈萨比斯 访谈", "category": "AI"},
+    {"id": "ilya",         "name": "苏茨克维",   "query": "伊利亚 苏茨克维", "category": "AI"},
+    {"id": "dario_amodei", "name": "阿莫迪",     "query": "达里奥 阿莫迪", "category": "AI"},
+    {"id": "fei_fei_li",   "name": "李飞飞",     "query": "李飞飞 访谈", "category": "AI"},
+    {"id": "yann_lecun",   "name": "杨立昆",     "query": "杨立昆 访谈", "category": "AI"},
+    # 加密 / 区块链
+    {"id": "justin_sun",   "name": "孙宇晨",     "query": "孙宇晨 访谈", "category": "加密"},
+    # 创业 / 商业
+    {"id": "lei_jun",      "name": "雷军",       "query": "雷军 访谈", "category": "创业"},
+    {"id": "jack_ma",      "name": "马云",       "query": "马云 演讲 访谈", "category": "创业"},
+    {"id": "zhang_yiming", "name": "张一鸣",     "query": "张一鸣 访谈", "category": "创业"},
+    # 播客 / 思想领袖
+    {"id": "naval",        "name": "Naval",      "query": "Naval Ravikant", "category": "思想"},
+    {"id": "lex_fridman",  "name": "Lex Fridman", "query": "Lex Fridman 访谈", "category": "思想"},
 ]
 
 # ---------- 信源清单 ----------
