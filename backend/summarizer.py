@@ -72,6 +72,14 @@ async def score_article(board_id: str, article: dict) -> dict | None:
     extra = ""
     if board_id == "politics":
         extra = "\n特别注意：政治类只做客观事实摘要，禁止任何立场评价、立场分析或延伸解读。"
+    if board_id == "biography":
+        extra += (
+            "\n\n【人物相关性判断（重要）】该资讯来自人物播客信源（信源名形如「孙宇晨 · 播客」），"
+            "信源名中的人物即本板块主题。请判断该内容是否主要谈论该人物：\n"
+            "- 标题含该人物名 → 相关；\n"
+            "- 标题不含名字，但简介/标签/正文主要围绕该人物的访谈、观点、经历展开 → 相关，按相关程度给分；\n"
+            "- 内容与该人物无关（如只是顺带提到名字、主体是别人或别的主题）→ relevance=0。"
+        )
     req = db.get_search_req(board_id)
     if req:
         extra += f"\n\n【本板块搜索要求（据此判断相关性、重要性，并决定摘要重点）】\n{req}"

@@ -402,11 +402,16 @@ async def fetch_bilibili(query: str, person: str = "") -> list[dict[str, Any]]:
             continue  # 过滤过旧视频（时效性）
         published = (datetime.fromtimestamp(pubdate, tz=timezone.utc).isoformat(timespec="seconds")
                      if pubdate else None)
+        # 内容 = 标签 + 简介：标签常含人物名，供相关性判断（标题不含名字时仍可判断内容主体）
+        tags = (v.get("tag") or "").strip()
+        content = (v.get("description") or "")[: config.MAX_CONTENT_CHARS]
+        if tags:
+            content = f"标签：{tags}\n\n{content}"
         out.append({
             "title": title + (f"  ▶{plays:,}" if plays else ""),
             "url": f"https://www.bilibili.com/video/{bvid}",
             "published_at": published,
-            "content": (v.get("description") or "")[: config.MAX_CONTENT_CHARS],
+            "content": content,
             "author": v.get("author") or "",
             "heat": plays,
         })
