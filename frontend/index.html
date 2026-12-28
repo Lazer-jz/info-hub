@@ -12,7 +12,7 @@
   <script src="https://cdn.jsdelivr.net/npm/autosize@6.0.1/dist/autosize.min.js"></script>
   <!-- split.js：笔记栏与内容区可拖拽分栏（nathancahill/Split.js，MIT） -->
   <script src="https://cdn.jsdelivr.net/npm/split.js@1.6.5/dist/split.min.js"></script>
-  <link rel="stylesheet" href="/static/style.css?v=40" />
+  <link rel="stylesheet" href="/static/style.css?v=41" />
 </head>
 <body>
   <div id="app" v-cloak>
@@ -171,6 +171,7 @@
             <div class="gsearch">
               <span class="gsearch-icon" v-html="icon('search', 15)"></span>
               <input v-model="globalQuery" @keyup.enter="openGlobalSearch" placeholder="全局搜索…" />
+              <button class="gsearch-btn" @click="openGlobalSearch" title="搜索">搜索</button>
             </div>
             <div class="tabs">
               <button :class="{ active: tab === 'digest' }" @click="tab = 'digest'; moreOpen = false">
@@ -232,6 +233,7 @@
             <div class="search-wrap">
               <span class="search-icon" v-html="icon('search', 16)"></span>
               <input v-model="keyword" @keyup.enter="loadArticles" placeholder="搜索本板块资讯…" class="search" />
+              <button class="search-btn" @click="loadArticles" title="搜索">搜索</button>
             </div>
             <label class="filter">
               <span v-html="icon('filter', 14)"></span> 重要性≥
