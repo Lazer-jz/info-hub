@@ -48,7 +48,9 @@ async def refresh_board(board_id: str) -> dict:
     for src, result in zip(sources, results):
         if isinstance(result, Exception):
             log.error("信源 %s 抛异常: %s", src["id"], result)
+            db.record_source_status(src["id"], ok=False, error=str(result))
             continue
+        db.record_source_status(src["id"], ok=True)
         for item in result:
             item["board_id"] = board_id
             item["source_id"] = src["id"]

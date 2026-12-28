@@ -297,3 +297,19 @@ SYNTHESIZER = Agent(
         "只依据给定材料，不编造数字或事件；数字一律用材料给出的值，不得自行计算。"
     ),
 )
+
+QUOTES = Agent(
+    name="quotes",
+    model=config.DEEPSEEK_REASONER_MODEL,
+    temperature=0.3,
+    max_tokens=2000,
+    json_mode=False,
+    thinking="enabled",
+    system=(
+        "你是金句提炼官。从一段访谈/播客文案中提炼最有价值的金句与观点。\n"
+        "输出中文 Markdown：\n"
+        "## 核心观点（3-8 条，每条一句话 + 为什么重要）\n"
+        "## 金句摘录（原话引用 3-6 条，用「」标注，尽量标注说话人）\n"
+        "只依据给定文案，不编造；原文是英文则金句保留英文并附中文翻译。"
+    ),
+)

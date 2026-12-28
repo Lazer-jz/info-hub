@@ -85,6 +85,12 @@ class FeynmanIn(BaseModel):
 
 class LearnedIn(BaseModel):
     topic: str = ""
+    question: str = ""
+    answer: str = ""
+
+
+class ReviewIn(BaseModel):
+    quality: int = 4
 
 
 class TransferIn(BaseModel):
@@ -271,13 +277,160 @@ async def api_learned(board_id: str, body: LearnedIn):
     topic = (body.topic or "").strip()
     if not topic:
         raise HTTPException(400, "主题不能为空")
-    lid = db.log_learning(board_id, topic)
+    lid = db.log_learning(board_id, topic, question=(body.question or "").strip(),
+                          answer=(body.answer or "").strip())
     return {"ok": True, "id": lid}
 
 
 @app.get("/api/learning-log")
 async def api_learning_log():
     return {"log": db.list_learning_log(), "due": db.due_reviews()}
+
+
+@app.post("/api/learning-log/{log_id}/review")
+async def api_review_learning(log_id: int, body: ReviewIn):
+    """SM-2 复习评分：quality 0-5（0 忘记 … 5 轻松），更新下次复习时间。"""
+    q = int(body.quality)
+    if q < 0 or q > 5:
+        raise HTTPException(400, "quality 必须在 0-5 之间")
+    record = db.review_learning(log_id, q)
+    if not record:
+        raise HTTPException(404, "学习记录不存在")
+    return {"ok": True, **record}
+
+
+# ---------------- Markdown 导出 ----------------
+
+def _framework_to_markdown(board_name: str, obj: dict) -> str:
+    lines = [f"# {board_name} · 领域认知框架", ""]
+    if obj.get("一句话定位"):
+        lines += ["## 一句话定位", str(obj["一句话定位"]), ""]
+    if obj.get("底层逻辑"):
+        lines += ["## 底层逻辑", str(obj["底层逻辑"]), ""]
+    if obj.get("核心原理"):
+        lines += ["## 核心原理"] + [f"- {p}" for p in obj["核心原理"]] + [""]
+    if obj.get("发展脉络"):
+        lines += ["## 发展脉络"]
+        for m in obj["发展脉络"]:
+            lines.append(f"- **{m.get('时期', '')}**：{m.get('关键事件', '')}——{m.get('意义', '')}")
+        lines.append("")
+    if obj.get("过往难点"):
+        lines += ["## 过往难点"]
+        for d in obj["过往难点"]:
+            lines.append(f"- **{d.get('难点', '')}** → {d.get('如何突破', '')}")
+        lines.append("")
+    if obj.get("当前阶段"):
+        lines += ["## 当前阶段", str(obj["当前阶段"]), ""]
+    if obj.get("发展路径"):
+        lines += ["## 发展路径"] + [f"- {s}" for s in obj["发展路径"]] + [""]
+    if obj.get("核心概念"):
+        lines += ["## 核心概念"]
+        for c in obj["核心概念"]:
+            lines.append(f"- **{c.get('名词', '')}**：{c.get('通俗解释', '')}")
+        lines.append("")
+    return "\n".join(lines)
+
+
+@app.get("/api/{board_id}/export/{kind}")
+async def api_export_markdown(board_id: str, kind: str):
+    """导出 Markdown：digest(简报) / explain(小白解读) / framework(领域认知)。"""
+    from fastapi.responses import Response
+    from urllib.parse import quote
+    _check_board(board_id)
+    board_name = config.BOARD_MAP[board_id]["name"]
+    if kind == "digest":
+        item = db.latest_digest(board_id)
+        content = (item["content"] if item else "") or "暂无简报"
+        filename = f"{board_id}-简报.md"
+    elif kind == "explain":
+        item = db.latest_plain_explain(board_id)
+        content = (item["content"] if item else "") or "暂无小白解读"
+        filename = f"{board_id}-小白解读.md"
+    elif kind == "framework":
+        item = db.latest_domain_framework(board_id)
+        if not item:
+            raise HTTPException(400, "暂无领域认知框架，请先生成")
+        try:
+            obj = json.loads(item["content"])
+            content = _framework_to_markdown(board_name, obj)
+        except (json.JSONDecodeError, TypeError):
+            raise HTTPException(400, "领域认知数据解析失败")
+        filename = f"{board_id}-领域认知.md"
+    else:
+        raise HTTPException(400, "未知导出类型")
+    return Response(
+        content=content, media_type="text/markdown; charset=utf-8",
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}"},
+    )
+
+
+# ---------------- 主题订阅 / 信源健康 / 趋势 / 金句提炼 ----------------
+
+class SubscribeIn(BaseModel):
+    topic: str = ""
+
+
+class QuotesIn(BaseModel):
+    text: str = ""
+
+
+@app.get("/api/subscriptions")
+async def api_subscriptions():
+    return {"subscriptions": db.list_subscriptions()}
+
+
+@app.post("/api/subscriptions")
+async def api_add_subscription(body: SubscribeIn):
+    topic = (body.topic or "").strip()
+    if not topic:
+        raise HTTPException(400, "主题不能为空")
+    sid = db.add_subscription(topic)
+    return {"ok": True, "id": sid}
+
+
+@app.delete("/api/subscriptions/{sub_id}")
+async def api_remove_subscription(sub_id: int):
+    db.remove_subscription(sub_id)
+    return {"ok": True}
+
+
+@app.post("/api/subscriptions/{sub_id}/check")
+async def api_check_subscription(sub_id: int):
+    """检查订阅主题的新进展：混合检索 + 时间过滤，并更新检查时间。"""
+    sub = next((s for s in db.list_subscriptions() if s["id"] == sub_id), None)
+    if not sub:
+        raise HTTPException(404, "订阅不存在")
+    results = db.search_articles(sub["topic"], limit=30)
+    last = sub.get("last_checked") or ""
+    new_items = [r for r in results if (r.get("published_at") or "") > last]
+    db.touch_subscription(sub_id)
+    return {"topic": sub["topic"], "new": new_items}
+
+
+@app.get("/api/source-health")
+async def api_source_health():
+    return {"sources": db.list_source_status()}
+
+
+@app.get("/api/{board_id}/trend")
+async def api_trend(board_id: str, days: int = Query(30, ge=1, le=365)):
+    """板块热度时间趋势（每日文章数 + 总热度），确定性统计。"""
+    _check_board(board_id)
+    return {"days": days, "points": db.board_trend(board_id, days)}
+
+
+@app.post("/api/quotes")
+async def api_quotes(body: QuotesIn):
+    """金句提炼：从访谈/播客文案中提炼核心观点与金句。"""
+    text = (body.text or "").strip()
+    if not text:
+        raise HTTPException(400, "文案不能为空")
+    from .agents import registry
+    from .agents.core import LLMClient
+    try:
+        return {"quotes": await registry.QUOTES.run(text[:6000], LLMClient())}
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(500, f"金句提炼失败：{e}")
 
 
 @app.post("/api/transfer")

@@ -64,6 +64,8 @@ WEBSEARCH_DDGS_ENABLED = _env_bool("WEBSEARCH_DDGS_ENABLED", False)
 CHAT_QUERY_TRANSLATE = _env_bool("CHAT_QUERY_TRANSLATE", False)
 # 经济/股票数据分析（AKShare 权威数据源 + 确定性指标）；默认开，未安装 akshare 时接口返回提示
 MARKET_DATA_ENABLED = _env_bool("MARKET_DATA_ENABLED", True)
+# LLM 响应缓存：相同请求 24 小时内直接复用，省 token（仅对低温度确定性调用生效）
+LLM_CACHE_ENABLED = _env_bool("LLM_CACHE_ENABLED", True)
 
 # 抓取网络参数
 HTTP_TIMEOUT = 20          # 单次请求超时（秒）

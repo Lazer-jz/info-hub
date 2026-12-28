@@ -1919,6 +1919,17 @@ createApp({
     const allFrameworks = ref([]);
     const learningLog = ref([]);
     const dueReviews = ref([]);
+    const quizCard = ref(null);
+    const quizRevealed = ref(false);
+    const subscriptions = ref([]);
+    const subTopic = ref('');
+    const subNewItems = ref([]);
+    const subCheckedTopic = ref('');
+    const trendData = ref(null);
+    const quoteBusy = ref(false);
+    const quoteResult = ref('');
+    const quoteFor = ref('');
+    const lightMode = ref(false);
     const transferResult = ref('');
     const transferBusy = ref(false);
     const compareInsight = ref('');
@@ -2686,6 +2697,7 @@ createApp({
       tab.value = 'market';
       moreOpen.value = false;
       loadMarket();
+      loadTrend();
     }
 
     function linePoints(values, w = 200, h = 60) {
@@ -2761,6 +2773,78 @@ createApp({
       loadCompare();
     }
 
+    function exportMd(kind) {
+      window.open(`/api/${current.value}/export/${kind}`, '_blank');
+    }
+
+    async function loadSubscriptions() {
+      try { subscriptions.value = (await api('/api/subscriptions')).subscriptions || []; } catch (_) {}
+    }
+
+    async function addSubscription() {
+      const t = subTopic.value.trim();
+      if (!t) return;
+      try {
+        await api('/api/subscriptions', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ topic: t }),
+        });
+        subTopic.value = '';
+        await loadSubscriptions();
+      } catch (e) { msg.value = '订阅失败：' + e.message; }
+    }
+
+    async function removeSubscription(id) {
+      try {
+        await api(`/api/subscriptions/${id}`, { method: 'DELETE' });
+        await loadSubscriptions();
+      } catch (e) { msg.value = '删除失败：' + e.message; }
+    }
+
+    async function checkSubscription(id) {
+      try {
+        const r = await api(`/api/subscriptions/${id}/check`, { method: 'POST' });
+        subNewItems.value = r.new || [];
+        subCheckedTopic.value = r.topic || '';
+        await loadSubscriptions();
+      } catch (e) { msg.value = '检查失败：' + e.message; }
+    }
+
+    function openSubs() {
+      tab.value = 'subs';
+      moreOpen.value = false;
+      loadSubscriptions();
+    }
+
+    async function loadTrend() {
+      try {
+        const r = await api(`/api/${current.value}/trend?days=30`);
+        trendData.value = r.points || [];
+      } catch (_) { trendData.value = null; }
+    }
+
+    async function extractQuotes(article) {
+      if (quoteBusy.value) return;
+      quoteBusy.value = true;
+      quoteResult.value = '';
+      quoteFor.value = article.title || '';
+      try {
+        const text = (article.summary || article.content || '').slice(0, 3000);
+        const r = await api('/api/quotes', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }),
+        });
+        quoteResult.value = r.quotes || '';
+      } catch (e) {
+        quoteResult.value = '⚠️ ' + e.message;
+      } finally {
+        quoteBusy.value = false;
+      }
+    }
+
+    function toggleTheme() {
+      lightMode.value = !lightMode.value;
+      document.documentElement.classList.toggle('light', lightMode.value);
+    }
+
     function resetCompare() {
       compareData.value = null;
       compareInsight.value = '';
@@ -2785,11 +2869,13 @@ createApp({
 
     async function markLearned() {
       try {
+        const q = '「' + currentBoard.value.name + '」的底层逻辑是什么？';
+        const a = (framework.value && framework.value.底层逻辑) ? framework.value.底层逻辑 : '';
         await api(`/api/${current.value}/learned`, {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ topic: currentBoard.value.name }),
+          body: JSON.stringify({ topic: currentBoard.value.name, question: q, answer: a }),
         });
-        msg.value = '✅ 已标记「' + currentBoard.value.name + '」为已学，明天起可间隔复习。';
+        msg.value = '✅ 已标记「' + currentBoard.value.name + '」为已学，明天起可抽背复习。';
       } catch (e) {
         msg.value = '标记失败：' + e.message;
       }
@@ -2826,7 +2912,23 @@ createApp({
         const r = await api('/api/learning-log');
         learningLog.value = r.log || [];
         dueReviews.value = r.due || [];
+        quizRevealed.value = false;
+        quizCard.value = dueReviews.value.length ? dueReviews.value[0] : null;
       } catch (_) {}
+    }
+
+    async function quizGrade(grade) {
+      if (!quizCard.value) return;
+      const qmap = { again: 2, hard: 3, good: 4, easy: 5 };
+      try {
+        await api(`/api/learning-log/${quizCard.value.id}/review`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ quality: qmap[grade] || 4 }),
+        });
+        await loadLearningLog();
+      } catch (e) {
+        msg.value = '评分失败：' + e.message;
+      }
     }
 
     async function runTransfer() {
@@ -3149,10 +3251,11 @@ createApp({
       marketEnabled, marketIndicators, stockCode, stockData, marketBusy, marketMsg, loadMarket, analyzeStock, openMarket,
       linePoints,
       framework, busyFramework, frameworkMsg, loadFramework, genFramework, openFramework,
-      compareA, compareB, compareData, compareBusy, loadCompare, openCompare, resetCompare, lookupTerm,
-      feynmanText, feynmanResult, feynmanBusy, checkFeynman, markLearned, saveFrameworkNote,
+      compareA, compareB, compareData, compareBusy, loadCompare, openCompare, resetCompare, lookupTerm, exportMd,      feynmanText, feynmanResult, feynmanBusy, checkFeynman, markLearned, saveFrameworkNote,
       mentalModels, allFrameworks, loadMentalModels, openModels,
-      learningLog, dueReviews, loadLearningLog, openReview,
+      learningLog, dueReviews, quizCard, quizRevealed, quizGrade, loadLearningLog, openReview,
+      subscriptions, subTopic, subNewItems, subCheckedTopic, loadSubscriptions, addSubscription, removeSubscription, checkSubscription, openSubs,
+      trendData, loadTrend, quoteBusy, quoteResult, quoteFor, extractQuotes, lightMode, toggleTheme,
       transferResult, transferBusy, runTransfer, compareInsight,
       pendingDelete, deletingSession, sessionMsg,
       notes, noteOpen, activeNoteId, noteContent, noteSaveState, noteEditor, contentArea,

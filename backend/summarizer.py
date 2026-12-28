@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import hashlib
 from datetime import datetime
 from typing import Any, AsyncIterator
 
@@ -27,10 +28,25 @@ _llm = LLMClient()
 async def _chat(messages: list[dict], model: str = None, temperature: float = 0.3,
                 max_tokens: int = 1500, json_mode: bool = False,
                 thinking: str = "disabled", reasoning_effort: str = None) -> str:
-    """统一走 LLMClient：记账 + JSON 模式 + 每日 token 预算。"""
-    return await _llm.chat(messages, model=model, temperature=temperature,
+    """统一走 LLMClient：记账 + JSON 模式 + 每日 token 预算 + 响应缓存（低温度才缓存）。"""
+    cache_key = None
+    if config.LLM_CACHE_ENABLED and (temperature or 0) <= 0.3:
+        cache_key = hashlib.md5(
+            json.dumps([model, temperature, max_tokens, json_mode, thinking, messages],
+                       ensure_ascii=False, default=str).encode("utf-8")
+        ).hexdigest()
+        cached = db.get_llm_cache(cache_key)
+        if cached is not None:
+            return cached
+    resp = await _llm.chat(messages, model=model, temperature=temperature,
                            max_tokens=max_tokens, json_mode=json_mode,
                            thinking=thinking, reasoning_effort=reasoning_effort)
+    if cache_key:
+        try:
+            db.set_llm_cache(cache_key, resp)
+        except Exception as e:  # noqa: BLE001
+            log.warning("LLM 缓存写入失败: %s", e)
+    return resp
 
 
 # ---------- 单条摘要与评分 ----------

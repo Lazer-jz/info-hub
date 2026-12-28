@@ -200,16 +200,44 @@ CREATE TABLE IF NOT EXISTS memories (
 );
 CREATE INDEX IF NOT EXISTS idx_memories_board ON memories(board_id);
 
--- 学习记录（间隔重复）：记录学过的领域/主题与下次复习时间
+-- 学习记录（间隔重复，SM-2）：记录学过的领域/主题与下次复习时间
 CREATE TABLE IF NOT EXISTS learning_log (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
     board_id     TEXT NOT NULL,
     topic        TEXT NOT NULL,
     learned_at   TEXT NOT NULL,
     review_at    TEXT NOT NULL,
-    review_count INTEGER DEFAULT 0
+    review_count INTEGER DEFAULT 0,
+    ef           REAL DEFAULT 2.5,
+    interval_days INTEGER DEFAULT 1,
+    repetitions  INTEGER DEFAULT 0,
+    question     TEXT,
+    answer       TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_learning_review ON learning_log(review_at);
+
+-- LLM 响应缓存（省 token）
+CREATE TABLE IF NOT EXISTS llm_cache (
+    cache_key  TEXT PRIMARY KEY,
+    response   TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+-- 主题订阅（追踪新进展）
+CREATE TABLE IF NOT EXISTS subscriptions (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    topic        TEXT NOT NULL UNIQUE,
+    last_checked TEXT NOT NULL,
+    created_at   TEXT NOT NULL
+);
+
+-- 信源健康状态
+CREATE TABLE IF NOT EXISTS source_status (
+    source_id    TEXT PRIMARY KEY,
+    last_ok      TEXT,
+    last_error   TEXT,
+    fail_count   INTEGER DEFAULT 0
+);
 """
 
 # FTS5 虚拟表：优先 trigram（中文友好），失败则退回 unicode61
@@ -267,6 +295,11 @@ def init_db() -> None:
         _ensure_column(conn, "articles", "read_depth", "TEXT")
         # 旧库迁移：热度（引用数/点赞数）新增列
         _ensure_column(conn, "articles", "heat", "INTEGER DEFAULT 0")
+        # 旧库迁移：学习记录 SM-2 字段（难度系数/间隔/重复次数/抽背问题与答案）
+        for col, decl in (("ef", "REAL DEFAULT 2.5"), ("interval_days", "INTEGER DEFAULT 1"),
+                          ("repetitions", "INTEGER DEFAULT 0"), ("question", "TEXT"),
+                          ("answer", "TEXT")):
+            _ensure_column(conn, "learning_log", col, decl)
         try:
             conn.execute(FTS_TRIGRAM)
         except sqlite3.OperationalError:
@@ -453,30 +486,73 @@ def list_articles(board_id: str, limit: int = 60, min_importance: float = 0,
 
 
 def search_articles(keyword: str, limit: int = 50) -> list[dict]:
-    """跨板块全文搜索（标题/摘要/正文）：FTS5 命中则走 FTS，短词/未命中回退 LIKE。"""
+    """跨板块混合检索：FTS/LIKE 召回 + BM25（词法）+ 向量余弦（语义）加权融合排序。
+
+    参考标准 IR 混合检索（BM25 + dense 融合）：词法保证精确命中，向量补充语义相近
+    （如「AI 取代人」也能召回「大模型对就业的影响」）。
+    """
+    from . import dedup
     kw = (keyword or "").strip()
     if not kw:
         return []
-    order_sql = "a.importance DESC, a.published_at DESC, a.id DESC"
+    # 1) 广召回：FTS 命中 → LIKE 兜底 → 近期文章兜底
     with read_conn() as conn:
-        rows: list[sqlite3.Row] = []
+        candidates: list[dict] = []
         if len(kw) >= 3:
             try:
                 rows = conn.execute(
-                    f"""SELECT a.* FROM articles a JOIN articles_fts f ON f.rowid = a.id
-                       WHERE articles_fts MATCH ? ORDER BY {order_sql} LIMIT ?""",
-                    (_fts_query(kw), limit),
+                    """SELECT a.* FROM articles a JOIN articles_fts f ON f.rowid = a.id
+                       WHERE articles_fts MATCH ? ORDER BY a.importance DESC LIMIT 200""",
+                    (_fts_query(kw),),
                 ).fetchall()
+                candidates = [dict(r) for r in rows]
             except sqlite3.OperationalError:
-                rows = []
-        if not rows:
+                candidates = []
+        if len(candidates) < 30:
             like = f"%{kw}%"
             rows = conn.execute(
-                f"""SELECT * FROM articles WHERE title LIKE ? OR summary LIKE ? OR content LIKE ?
-                   ORDER BY {order_sql.replace('a.', '')} LIMIT ?""",
-                (like, like, like, limit),
+                """SELECT * FROM articles WHERE title LIKE ? OR summary LIKE ? OR content LIKE ?
+                   ORDER BY importance DESC LIMIT 200""",
+                (like, like, like),
             ).fetchall()
-    return [_attach_authority(_decode_article(dict(r))) for r in rows]
+            seen = {c["id"] for c in candidates}
+            candidates += [dict(r) for r in rows if r["id"] not in seen]
+        if len(candidates) < 20:
+            rows = conn.execute(
+                "SELECT * FROM articles ORDER BY published_at DESC LIMIT 300"
+            ).fetchall()
+            seen = {c["id"] for c in candidates}
+            candidates += [dict(r) for r in rows if r["id"] not in seen]
+    if not candidates:
+        return []
+    # 2) BM25 词法评分
+    q_tokens = dedup._semantic_tokens(kw)
+    docs = [
+        dedup._semantic_tokens(
+            (c.get("title") or "") + " " + (c.get("summary") or "") + " " + (c.get("content") or "")[:500]
+        )
+        for c in candidates
+    ]
+    try:
+        from rank_bm25 import BM25Okapi
+        bm25_scores = BM25Okapi(docs).get_scores(q_tokens)
+    except Exception:  # noqa: BLE001
+        bm25_scores = [0.0] * len(candidates)
+    # 3) 向量余弦（L2 归一化 TF 向量）
+    q_vec = dedup.content_vector(kw)
+    cos_scores = [dedup.content_similarity(q_vec, c.get("content_vector") or "") for c in candidates]
+
+    def _norm(scores):
+        m = max(scores) if scores else 0.0
+        return [s / m if m > 0 else 0.0 for s in scores]
+
+    bm25_n, cos_n = _norm(bm25_scores), _norm(cos_scores)
+    scored = []
+    for c, b, v in zip(candidates, bm25_n, cos_n):
+        c["score"] = round(0.6 * b + 0.4 * v, 3)
+        scored.append(c)
+    scored.sort(key=lambda x: x["score"], reverse=True)
+    return [_attach_authority(_decode_article(s)) for s in scored[:limit]]
 
 
 def _fts_query(keyword: str) -> str:
@@ -965,9 +1041,10 @@ def list_memories(board_id: str | None = None, limit: int = 200) -> list[dict]:
     return [dict(r) for r in rows]
 
 
-# ---------------- 学习记录（间隔重复） ----------------
+# ---------------- 学习记录（间隔重复，SM-2） ----------------
 
-def log_learning(board_id: str, topic: str, review_at: str | None = None) -> int:
+def log_learning(board_id: str, topic: str, review_at: str | None = None,
+                 question: str = "", answer: str = "") -> int:
     """记录一次学习；review_at 默认次日（间隔重复起点）。"""
     from datetime import timedelta
     from zoneinfo import ZoneInfo
@@ -975,11 +1052,36 @@ def log_learning(board_id: str, topic: str, review_at: str | None = None) -> int
         review_at = (datetime.now(ZoneInfo(config.APP_TIMEZONE)) + timedelta(days=1)).strftime("%Y-%m-%d")
     with _write_lock, connect() as conn:
         cur = conn.execute(
-            "INSERT INTO learning_log(board_id, topic, learned_at, review_at, review_count) VALUES (?,?,?,?,0)",
-            (board_id, topic, _now(), review_at),
+            """INSERT INTO learning_log(board_id, topic, learned_at, review_at, review_count, question, answer)
+               VALUES (?,?,?,?,0,?,?)""",
+            (board_id, topic, _now(), review_at, question, answer),
         )
         conn.commit()
         return cur.lastrowid
+
+
+def review_learning(log_id: int, quality: int) -> dict:
+    """按 SM-2 更新复习计划。返回更新后的记录。"""
+    from .analysis.spaced import sm2_update
+    from datetime import timedelta
+    from zoneinfo import ZoneInfo
+    with _write_lock, connect() as conn:
+        row = conn.execute("SELECT * FROM learning_log WHERE id=?", (log_id,)).fetchone()
+        if not row:
+            return {}
+        ef, nxt, reps = sm2_update(
+            float(row["ef"] or 2.5), int(row["interval_days"] or 1),
+            int(row["repetitions"] or 0), int(quality)
+        )
+        new_at = (datetime.now(ZoneInfo(config.APP_TIMEZONE)) + timedelta(days=nxt)).strftime("%Y-%m-%d")
+        conn.execute(
+            """UPDATE learning_log SET review_at=?, review_count=review_count+1,
+               ef=?, interval_days=?, repetitions=? WHERE id=?""",
+            (new_at, ef, nxt, reps, log_id),
+        )
+        conn.commit()
+        out = conn.execute("SELECT * FROM learning_log WHERE id=?", (log_id,)).fetchone()
+        return dict(out) if out else {}
 
 
 def list_learning_log(limit: int = 100) -> list[dict]:
@@ -998,7 +1100,100 @@ def due_reviews() -> list[dict]:
     return [dict(r) for r in rows]
 
 
+# ---------------- LLM 响应缓存 ----------------
+
+def get_llm_cache(cache_key: str, max_age_hours: int = 24) -> str | None:
+    with read_conn() as conn:
+        row = conn.execute(
+            "SELECT response FROM llm_cache WHERE cache_key=? AND created_at >= datetime('now', ?)",
+            (cache_key, f"-{max_age_hours} hours"),
+        ).fetchone()
+    return row["response"] if row else None
+
+
+def set_llm_cache(cache_key: str, response: str) -> None:
+    with _write_lock, connect() as conn:
+        conn.execute(
+            "INSERT OR REPLACE INTO llm_cache(cache_key, response, created_at) VALUES (?,?,?)",
+            (cache_key, response, _now()),
+        )
+        conn.commit()
+
+
+# ---------------- 主题订阅 ----------------
+
+def add_subscription(topic: str) -> int:
+    with _write_lock, connect() as conn:
+        cur = conn.execute(
+            "INSERT INTO subscriptions(topic, last_checked, created_at) VALUES (?,?,?) "
+            "ON CONFLICT(topic) DO UPDATE SET topic=excluded.topic",
+            (topic, _now(), _now()),
+        )
+        conn.commit()
+        row = conn.execute("SELECT id FROM subscriptions WHERE topic=?", (topic,)).fetchone()
+        return row["id"] if row else 0
+
+
+def list_subscriptions() -> list[dict]:
+    with read_conn() as conn:
+        rows = conn.execute("SELECT * FROM subscriptions ORDER BY id DESC").fetchall()
+    return [dict(r) for r in rows]
+
+
+def touch_subscription(sub_id: int) -> None:
+    with _write_lock, connect() as conn:
+        conn.execute("UPDATE subscriptions SET last_checked=? WHERE id=?", (_now(), sub_id))
+        conn.commit()
+
+
+def remove_subscription(sub_id: int) -> None:
+    with _write_lock, connect() as conn:
+        conn.execute("DELETE FROM subscriptions WHERE id=?", (sub_id,))
+        conn.commit()
+
+
+# ---------------- 信源健康 ----------------
+
+def record_source_status(source_id: str, ok: bool, error: str = "") -> None:
+    with _write_lock, connect() as conn:
+        row = conn.execute("SELECT * FROM source_status WHERE source_id=?", (source_id,)).fetchone()
+        if ok:
+            conn.execute(
+                """INSERT INTO source_status(source_id, last_ok, last_error, fail_count) VALUES (?,?,NULL,0)
+                   ON CONFLICT(source_id) DO UPDATE SET last_ok=excluded.last_ok, last_error=NULL, fail_count=0""",
+                (source_id, _now()),
+            )
+        else:
+            fc = (row["fail_count"] if row else 0) + 1
+            conn.execute(
+                """INSERT INTO source_status(source_id, last_ok, last_error, fail_count) VALUES (?,?,?,?)
+                   ON CONFLICT(source_id) DO UPDATE SET last_error=excluded.last_error, fail_count=excluded.fail_count""",
+                (source_id, (row["last_ok"] if row else None), (error or "")[:200], fc),
+            )
+        conn.commit()
+
+
+def list_source_status() -> list[dict]:
+    with read_conn() as conn:
+        rows = conn.execute("SELECT * FROM source_status ORDER BY fail_count DESC, source_id").fetchall()
+    return [dict(r) for r in rows]
+
+
 # ---------------- 统计 ----------------
+
+def board_trend(board_id: str, days: int = 30) -> list[dict]:
+    """板块热度时间趋势：每日文章数 + 总热度（确定性统计，零 token）。"""
+    with read_conn() as conn:
+        rows = conn.execute(
+            """SELECT substr(published_at, 1, 10) AS day, COUNT(*) AS cnt, COALESCE(SUM(heat), 0) AS heat
+               FROM articles
+               WHERE board_id=? AND published_at IS NOT NULL
+                 AND substr(published_at, 1, 10) >= date('now', ?)
+               GROUP BY substr(published_at, 1, 10) ORDER BY day ASC""",
+            (board_id, f"-{days} days"),
+        ).fetchall()
+    return [dict(r) for r in rows]
+
 
 def board_stats() -> dict[str, dict]:
     with read_conn() as conn:

@@ -12,7 +12,7 @@
   <script src="https://cdn.jsdelivr.net/npm/autosize@6.0.1/dist/autosize.min.js"></script>
   <!-- split.js：笔记栏与内容区可拖拽分栏（nathancahill/Split.js，MIT） -->
   <script src="https://cdn.jsdelivr.net/npm/split.js@1.6.5/dist/split.min.js"></script>
-  <link rel="stylesheet" href="/static/style.css?v=39" />
+  <link rel="stylesheet" href="/static/style.css?v=40" />
 </head>
 <body>
   <div id="app" v-cloak>
@@ -72,6 +72,10 @@
           <button class="btn-ghost" @click="refreshAll" :disabled="busyAll">
             <span v-html="icon('refresh-cw', 15)"></span>
             <span>{{ busyAll ? '刷新中…' : '全部刷新' }}</span>
+          </button>
+          <button class="btn-ghost" @click="toggleTheme" style="margin-top:8px">
+            <span v-html="icon(lightMode ? 'moon' : 'sun', 15)"></span>
+            <span>{{ lightMode ? '暗色模式' : '亮色模式' }}</span>
           </button>
           <div class="hint">
             <span v-html="icon(status.auto_fetch ? 'clock' : 'hand-coins', 12)"></span>
@@ -179,10 +183,13 @@
                 <span v-html="icon('message-square', 16)"></span> 对话
               </button>
               <div v-if="knowledgeEnabled || rankingEnabled || timelineEnabled" class="tab-more-wrap">
-                <button class="tab-more-btn" :class="{ active: ['ranking','timeline','market','framework','compare','models','review'].includes(tab) }" @click="moreOpen = !moreOpen">
+                <button class="tab-more-btn" :class="{ active: ['ranking','timeline','market','framework','compare','models','review','subs'].includes(tab) }" @click="moreOpen = !moreOpen">
                   <span v-html="icon('ellipsis', 16)"></span> 更多
                 </button>
                 <div v-if="moreOpen" class="tab-more-menu">
+                  <button @click="openSubs">
+                    <span v-html="icon('bell', 15)"></span> 订阅追踪
+                  </button>
                   <button @click="openModels">
                     <span v-html="icon('brain', 15)"></span> 思维模型
                   </button>
@@ -281,6 +288,7 @@
               <div class="digest-switch">
                 <button :class="{ on: digestMode === 'expert' }" @click="digestMode = 'expert'">专家版</button>
                 <button :class="{ on: digestMode === 'plain' }" @click="digestMode = 'plain'">人话版</button>
+                <button class="btn-sr" style="margin-left:8px" @click="exportMd('digest')" title="导出当前简报为 Markdown">导出</button>
               </div>
               <span class="digest-meta">
                 <span v-if="digest.confidence" class="conf-badge"
@@ -377,6 +385,13 @@
                 <span v-for="t in a.tags" :key="t" class="tag">{{ t }}</span>
               </div>
               <div v-if="expandedArticles[a.id]" class="article-summary">{{ a.summary || a.content }}</div>
+              <div v-if="expandedArticles[a.id] && current === 'biography'" class="article-quote">
+                <button class="btn-sr" @click.stop="extractQuotes(a)" :disabled="quoteBusy">
+                  <span v-html="icon(quoteBusy ? 'loader' : 'quote', 13, quoteBusy ? 'spin' : '')"></span>
+                  {{ quoteBusy ? '提炼中…' : '提炼金句' }}
+                </button>
+                <div v-if="quoteResult && quoteFor === a.title" class="quote-result markdown" v-html="renderMarkdown(quoteResult)"></div>
+              </div>
             </div>
             <div v-if="!displayedArticles.length" class="empty-card">
               <span v-html="icon('inbox', 26)"></span>
@@ -428,6 +443,14 @@
           </div>
 
           <div v-if="marketMsg" class="notice"><span v-html="icon('info', 15)"></span><span>{{ marketMsg }}</span></div>
+
+          <div class="fw-block" style="margin-bottom:16px">
+            <div class="fw-label"><span v-html="icon('flame', 15)"></span> 板块热度趋势（近 30 天 · 每日资讯数，确定性统计）</div>
+            <svg v-if="trendData && trendData.length > 1" class="trend-chart" viewBox="0 0 600 120" preserveAspectRatio="none">
+              <polyline :points="linePoints(trendData.map(p => p.cnt), 600, 120)" fill="none" stroke="#f0c84a" stroke-width="2" vector-effect="non-scaling-stroke" />
+            </svg>
+            <div v-else class="cmp-empty">暂无趋势数据（板块资讯不足或未抓取）</div>
+          </div>
 
           <div class="market-indicators">
             <div v-for="it in marketIndicators" :key="it.key" class="mi-card">
@@ -516,6 +539,35 @@
           </div>
         </section>
 
+        <!-- 订阅追踪视图 -->
+        <section v-if="!home" v-show="tab === 'subs'" class="view">
+          <div class="section-title">
+            <span v-html="icon('bell', 16)"></span> 订阅追踪
+            <span class="section-count">持续跟踪你关注的主题</span>
+          </div>
+          <div class="subs-add">
+            <input v-model="subTopic" class="subs-input" placeholder="订阅一个主题，如：人形机器人 / 具身智能 / 美联储降息" @keyup.enter="addSubscription" />
+            <button class="btn-primary" @click="addSubscription">订阅</button>
+          </div>
+          <div v-if="subscriptions.length" class="fw-block" style="margin-top:14px">
+            <div v-for="s in subscriptions" :key="s.id" class="rev-item">
+              <span class="rev-topic">{{ s.topic }}</span>
+              <span class="rev-meta">{{ s.last_checked ? ('上次检查 ' + s.last_checked.slice(0, 16)) : '' }}</span>
+              <button class="btn-sr" @click="checkSubscription(s.id)">查新进展</button>
+              <button class="btn-sr" @click="removeSubscription(s.id)">删除</button>
+            </div>
+          </div>
+          <div v-else class="empty-card"><span v-html="icon('bell', 26)"></span><span>暂无订阅。输入一个主题开始追踪。</span></div>
+          <div v-if="subNewItems.length" class="fw-block" style="margin-top:14px">
+            <div class="fw-label"><span v-html="icon('sparkles', 15)"></span> 「{{ subCheckedTopic }}」新进展（{{ subNewItems.length }} 条）</div>
+            <div v-for="a in subNewItems" :key="a.id" class="rev-item">
+              <span class="rev-topic">{{ a.title }}</span>
+              <span class="rev-meta">{{ a.board_id }}</span>
+            </div>
+          </div>
+          <div v-else-if="subCheckedTopic" class="empty-card"><span>「{{ subCheckedTopic }}」暂无新进展</span></div>
+        </section>
+
         <!-- 思维模型库视图 -->
         <section v-if="!home" v-show="tab === 'models'" class="view">
           <div class="section-title">
@@ -557,6 +609,23 @@
             </div>
           </div>
           <div v-else class="empty-card"><span v-html="icon('circle-check', 26)"></span><span>暂无待复习项。去「学习中心」点「标记已学」即可开始间隔复习。</span></div>
+
+          <div v-if="quizCard" class="quiz-card">
+            <div class="quiz-head"><span v-html="icon('help-circle', 16)"></span> 抽背卡片 · {{ quizCard.topic }}</div>
+            <div class="quiz-q">{{ quizCard.question || ('「' + quizCard.topic + '」你还记得什么？') }}</div>
+            <div v-if="quizRevealed" class="quiz-a">{{ quizCard.answer || '（暂无答案记录，可去学习中心查看）' }}</div>
+            <div class="quiz-actions">
+              <button v-if="!quizRevealed" class="btn-primary" @click="quizRevealed = true">显示答案</button>
+              <template v-else>
+                <button class="quiz-btn q-again" @click="quizGrade('again')">忘记</button>
+                <button class="quiz-btn q-hard" @click="quizGrade('hard')">困难</button>
+                <button class="quiz-btn q-good" @click="quizGrade('good')">良好</button>
+                <button class="quiz-btn q-easy" @click="quizGrade('easy')">轻松</button>
+              </template>
+            </div>
+            <div class="quiz-hint">按 SM-2 间隔重复：忘记→明天再考；轻松→间隔变长（1→6→按难度系数递增）</div>
+          </div>
+
           <div class="section-title" style="margin-top:18px"><span v-html="icon('list', 16)"></span> 学习记录</div>
           <div v-if="learningLog.length">
             <div v-for="d in learningLog" :key="d.id" class="rev-item">
@@ -577,6 +646,7 @@
             </button>
             <button v-if="framework && framework.底层逻辑" class="btn-sr" @click="saveFrameworkNote">加入笔记</button>
             <button v-if="framework && framework.底层逻辑" class="btn-sr" @click="markLearned">标记已学</button>
+            <button v-if="framework && framework.底层逻辑" class="btn-sr" @click="exportMd('framework')">导出 Markdown</button>
           </div>
 
           <div v-if="frameworkMsg" class="notice"><span v-html="icon('info', 15)"></span><span>{{ frameworkMsg }}</span></div>
@@ -1155,6 +1225,6 @@
       </div>
     </div>
   </div>
-  <script src="/static/app.js?v=39"></script>
+  <script src="/static/app.js?v=40"></script>
 </body>
 </html>
