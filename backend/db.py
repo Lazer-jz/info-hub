@@ -43,6 +43,7 @@ CREATE TABLE IF NOT EXISTS articles (
     norm_title   TEXT,
     content_vector TEXT,
     read_depth    TEXT,
+    heat          INTEGER DEFAULT 0,
     created_at   TEXT NOT NULL,
     UNIQUE(board_id, url)
 );
@@ -264,6 +265,8 @@ def init_db() -> None:
         _ensure_column(conn, "articles", "content_vector", "TEXT")
         # 旧库迁移：阅读深度新增列
         _ensure_column(conn, "articles", "read_depth", "TEXT")
+        # 旧库迁移：热度（引用数/点赞数）新增列
+        _ensure_column(conn, "articles", "heat", "INTEGER DEFAULT 0")
         try:
             conn.execute(FTS_TRIGRAM)
         except sqlite3.OperationalError:
@@ -345,15 +348,16 @@ def insert_article(article: dict[str, Any]) -> bool:
             conn.execute(
                 """INSERT INTO articles
                    (board_id, source_id, source_name, title, url, published_at, content,
-                    summary, importance, tags, simhash, norm_title, content_vector, read_depth, created_at)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    summary, importance, tags, simhash, norm_title, content_vector, read_depth, heat, created_at)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (
                     article["board_id"], article["source_id"], article["source_name"],
                     article["title"], article["url"], article.get("published_at"),
                     article.get("content", ""), article.get("summary", ""),
                     float(article.get("importance", 0)), json.dumps(article.get("tags", []), ensure_ascii=False),
                     article.get("simhash", ""), article.get("norm_title", ""),
-                    article.get("content_vector", ""), article.get("read_depth", ""), _now(),
+                    article.get("content_vector", ""), article.get("read_depth", ""),
+                    int(article.get("heat", 0)), _now(),
                 ),
             )
             conn.commit()
@@ -406,10 +410,14 @@ def list_articles(board_id: str, limit: int = 60, min_importance: float = 0,
                   keyword: str = "", order: str = "time") -> list[dict]:
     """按板块列出文章；keyword 走 FTS5，短词 / 未命中 / 语法异常时回退 LIKE。所有查询带 board_id。
 
-    order: "time" 按发布时间倒序（默认）；"importance" 按综合质量分倒序（高价值置顶）。
+    order: "time" 按发布时间倒序（默认）；"importance" 按综合质量分倒序；"heat" 按热度（引用/点赞）倒序。
     """
-    order_sql = "a.importance DESC, a.published_at DESC, a.id DESC" if order == "importance" \
-        else "a.published_at DESC, a.id DESC"
+    if order == "importance":
+        order_sql = "a.importance DESC, a.published_at DESC, a.id DESC"
+    elif order == "heat":
+        order_sql = "a.heat DESC, a.published_at DESC, a.id DESC"
+    else:
+        order_sql = "a.published_at DESC, a.id DESC"
     kw = keyword.strip()
     with read_conn() as conn:
         if kw:

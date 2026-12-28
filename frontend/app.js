@@ -2166,6 +2166,7 @@ createApp({
       frameworkMsg.value = '';
       compareData.value = null;
       depthFilter.value = 'all';
+      if (id !== 'papers' && sortOrder.value === 'heat') sortOrder.value = 'time';
       await Promise.all([loadDigest(), loadArticles(), loadPlainExplain(), loadKnowledge(), loadRanking(), loadSessions(), loadSearchReq()]);
     }
 

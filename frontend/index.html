@@ -239,6 +239,7 @@
               <select v-model="sortOrder" @change="loadArticles">
                 <option value="time">最新</option>
                 <option value="importance">最有价值</option>
+                <option v-if="current === 'papers'" value="heat">🔥 热度最高</option>
               </select>
             </label>
             <label class="filter" title="按阅读深度筛选：精读 = 需读原文（含关键数据/论证/方法论），扫读 = 看摘要即可">
@@ -1154,6 +1155,6 @@
       </div>
     </div>
   </div>
-  <script src="/static/app.js?v=37"></script>
+  <script src="/static/app.js?v=38"></script>
 </body>
 </html>

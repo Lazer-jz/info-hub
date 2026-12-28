@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from typing import Any
@@ -173,5 +174,77 @@ async def fetch_hf_papers(url: str) -> list[dict[str, Any]]:
             "published_at": paper.get("publishedAt"),
             "content": (paper.get("summary") or "")[: config.MAX_CONTENT_CHARS],
             "author": ", ".join(a.get("name", "") for a in paper.get("authors", [])[:5]),
+            "heat": upvotes,
         })
     return items
+
+
+_ARXIV_ID_RE = re.compile(r"arxiv\.org/(?:abs|pdf)/(\d{4}\.\d{4,5})")
+
+
+def _arxiv_id_from_link(link: str) -> str:
+    m = _ARXIV_ID_RE.search(link or "")
+    return m.group(1) if m else ""
+
+
+async def _semantic_scholar_citations(arxiv_ids: list[str]) -> dict[str, int]:
+    """Semantic Scholar 批量查询引用数（热度信号）。失败返回空，不影响主流程。"""
+    ids = [i for i in arxiv_ids if i]
+    if not ids:
+        return {}
+    url = "https://api.semanticscholar.org/graph/v1/paper/batch"
+    params = {"fields": "externalIds,citationCount"}
+    try:
+        async with _http_client() as client:
+            resp = await client.post(url, params=params, json={"ids": [f"arXiv:{i}" for i in ids]})
+            resp.raise_for_status()
+            data = resp.json()
+    except Exception as e:  # noqa: BLE001
+        log.warning("Semantic Scholar 引用查询失败: %s", e)
+        return {}
+    out: dict[str, int] = {}
+    for paper, aid in zip(data or [], ids):
+        if isinstance(paper, dict) and isinstance(paper.get("citationCount"), (int, float)):
+            out[aid] = int(paper["citationCount"])
+        else:
+            out[aid] = 0
+    return out
+
+
+async def fetch_arxiv(category: str) -> list[dict[str, Any]]:
+    """arXiv API 抓取最新论文，并用 Semantic Scholar 补充引用数（热度信号）。"""
+    query = (
+        "https://export.arxiv.org/api/query?"
+        f"search_query=cat:{category}&sortBy=submittedDate&sortOrder=descending"
+        f"&max_results={config.MAX_ARTICLES_PER_SOURCE}"
+    )
+    try:
+        async with _http_client() as client:
+            resp = await client.get(query)
+            resp.raise_for_status()
+            feed = feedparser.parse(resp.content)
+    except Exception as e:  # noqa: BLE001
+        log.warning("arXiv API 抓取失败 %s: %s", category, e)
+        return []
+    papers: list[dict[str, Any]] = []
+    for e in feed.entries:
+        link = (e.get("link") or "").strip()
+        title = (e.get("title") or "").strip()
+        if not title or not link:
+            continue
+        summary = e.get("summary") or e.get("description") or ""
+        papers.append({
+            "arxiv_id": _arxiv_id_from_link(link),
+            "title": title,
+            "url": link,
+            "published_at": _parse_date(e),
+            "content": (summary or "")[: config.MAX_CONTENT_CHARS],
+            "author": ", ".join(a.get("name", "") for a in e.get("authors", [])[:5]),
+        })
+    citations = await _semantic_scholar_citations([p["arxiv_id"] for p in papers])
+    for p in papers:
+        cit = citations.get(p["arxiv_id"], 0)
+        p["heat"] = cit
+        if cit:
+            p["title"] = f"{p['title']}  📊{cit}"
+    return papers
