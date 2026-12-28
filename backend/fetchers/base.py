@@ -373,10 +373,10 @@ async def fetch_bilibili(query: str, person: str = "") -> list[dict[str, Any]]:
         log.warning("未安装 bilibili-api-python，跳过 Bilibili 抓取")
         return []
     now_ts = int(datetime.now(timezone.utc).timestamp())
-    since_ts = now_ts - 180 * 86400
+    since_ts = now_ts - 365 * 86400
     all_videos: list[dict] = []
     async with _bili_semaphore():
-        for page in (1, 2):
+        for page in (1, 2, 3):
             try:
                 result = await bili_search.search(query, page=page)
             except Exception as e:  # noqa: BLE001

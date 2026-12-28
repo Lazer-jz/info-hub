@@ -1342,6 +1342,12 @@ button.fw-concept-name:hover { color: var(--primary-2); text-decoration: underli
 .subs-add { display: flex; gap: 10px; }
 .subs-input { flex: 1; background: var(--panel2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 12px; color: var(--text); font-size: 13px; outline: none; }
 .subs-input:focus { border-color: var(--primary); }
+.podcast-search-box { margin-bottom: 16px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; }
+.podcast-search-head { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 700; color: var(--text); margin-bottom: 10px; }
+.podcast-search-head svg { color: var(--primary-2); }
+.podcast-results { margin-top: 12px; }
+.podcast-results .rev-topic { color: var(--text); text-decoration: none; font-weight: 600; }
+.podcast-results .rev-topic:hover { color: var(--primary-2); text-decoration: underline; }
 .trend-chart { width: 100%; height: 120px; display: block; }
 .article-quote { margin-top: 10px; }
 .quote-result { margin-top: 10px; background: var(--panel2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 12px 14px; }

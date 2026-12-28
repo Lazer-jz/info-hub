@@ -433,6 +433,17 @@ async def api_quotes(body: QuotesIn):
         raise HTTPException(500, f"金句提炼失败：{e}")
 
 
+@app.get("/api/podcast-search")
+async def api_podcast_search(q: str = Query("")):
+    """人物播客手动搜索：用你自己的关键词实时搜 Bilibili（无需刷新板块）。"""
+    kw = (q or "").strip()
+    if not kw:
+        return {"query": kw, "results": []}
+    from .fetchers import base
+    results = await base.fetch_bilibili(kw, person="")
+    return {"query": kw, "results": results}
+
+
 @app.post("/api/transfer")
 async def api_transfer(body: TransferIn):
     a = (body.board_a or "").strip()

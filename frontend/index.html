@@ -12,7 +12,7 @@
   <script src="https://cdn.jsdelivr.net/npm/autosize@6.0.1/dist/autosize.min.js"></script>
   <!-- split.js：笔记栏与内容区可拖拽分栏（nathancahill/Split.js，MIT） -->
   <script src="https://cdn.jsdelivr.net/npm/split.js@1.6.5/dist/split.min.js"></script>
-  <link rel="stylesheet" href="/static/style.css?v=41" />
+  <link rel="stylesheet" href="/static/style.css?v=42" />
 </head>
 <body>
   <div id="app" v-cloak>
@@ -283,6 +283,24 @@
           </div>
 
           <div v-if="msg" class="notice" v-html="icon('info', 16) + '<span>' + msg + '</span>'"></div>
+
+          <div v-if="current === 'biography'" class="podcast-search-box">
+            <div class="podcast-search-head"><span v-html="icon('search', 15)"></span> 手动搜索 Bilibili 播客（用你自己的关键词，实时搜索）</div>
+            <div class="subs-add">
+              <input v-model="podcastSearch" class="subs-input" placeholder="如：孙宇晨 播客 / 马斯克 Lex Fridman / 币圈 大佬 对谈" @keyup.enter="searchPodcast" />
+              <button class="btn-primary" @click="searchPodcast" :disabled="podcastSearchBusy">
+                <span v-html="icon(podcastSearchBusy ? 'loader' : 'search', 14, podcastSearchBusy ? 'spin' : '')"></span>
+                {{ podcastSearchBusy ? '搜索中…' : '搜索' }}
+              </button>
+            </div>
+            <div v-if="podcastResults.length" class="podcast-results">
+              <div class="section-count" style="margin-bottom:8px">{{ podcastResults.length }} 条结果</div>
+              <div v-for="p in podcastResults" :key="p.url" class="rev-item">
+                <a :href="p.url" target="_blank" class="rev-topic">{{ p.title }}</a>
+                <span class="rev-meta">{{ p.author }}</span>
+              </div>
+            </div>
+          </div>
 
           <div class="digest-card" v-if="digest && digest.content">
             <div class="digest-head">
@@ -1227,6 +1245,6 @@
       </div>
     </div>
   </div>
-  <script src="/static/app.js?v=40"></script>
+  <script src="/static/app.js?v=41"></script>
 </body>
 </html>

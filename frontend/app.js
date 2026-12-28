@@ -1930,6 +1930,9 @@ createApp({
     const quoteResult = ref('');
     const quoteFor = ref('');
     const lightMode = ref(false);
+    const podcastSearch = ref('');
+    const podcastResults = ref([]);
+    const podcastSearchBusy = ref(false);
     const transferResult = ref('');
     const transferBusy = ref(false);
     const compareInsight = ref('');
@@ -2845,6 +2848,21 @@ createApp({
       document.documentElement.classList.toggle('light', lightMode.value);
     }
 
+    async function searchPodcast() {
+      const q = podcastSearch.value.trim();
+      if (!q || podcastSearchBusy.value) return;
+      podcastSearchBusy.value = true;
+      try {
+        const r = await api('/api/podcast-search?q=' + encodeURIComponent(q));
+        podcastResults.value = r.results || [];
+      } catch (e) {
+        podcastResults.value = [];
+        msg.value = '搜索失败：' + e.message;
+      } finally {
+        podcastSearchBusy.value = false;
+      }
+    }
+
     function resetCompare() {
       compareData.value = null;
       compareInsight.value = '';
@@ -3256,6 +3274,7 @@ createApp({
       learningLog, dueReviews, quizCard, quizRevealed, quizGrade, loadLearningLog, openReview,
       subscriptions, subTopic, subNewItems, subCheckedTopic, loadSubscriptions, addSubscription, removeSubscription, checkSubscription, openSubs,
       trendData, loadTrend, quoteBusy, quoteResult, quoteFor, extractQuotes, lightMode, toggleTheme,
+      podcastSearch, podcastResults, podcastSearchBusy, searchPodcast,
       transferResult, transferBusy, runTransfer, compareInsight,
       pendingDelete, deletingSession, sessionMsg,
       notes, noteOpen, activeNoteId, noteContent, noteSaveState, noteEditor, contentArea,
