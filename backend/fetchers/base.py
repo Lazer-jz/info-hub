@@ -362,10 +362,10 @@ def _is_serious_podcast(title: str, duration: str) -> bool:
 
 
 async def fetch_bilibili(query: str, person: str = "") -> list[dict[str, Any]]:
-    """Bilibili 搜索人物访谈/播客视频（高播放优先，近 180 天，确定性过滤搞笑内容）。
+    """Bilibili 搜索人物访谈/播客视频（高播放优先，近 365 天，确定性过滤搞笑内容）。
 
-    person：形如 "孙宇晨|Justin Sun" 的人物名（中英文），标题必须包含其一，
-    以排除搜索模糊匹配到的同名/无关人物视频。
+    person 参数仅为兼容保留，不再用于标题过滤——谈论该人物但标题不含名字的内容也保留
+    （由搜索关键词本身保证相关性）。
     """
     try:
         from bilibili_api import search as bili_search
@@ -389,7 +389,6 @@ async def fetch_bilibili(query: str, person: str = "") -> list[dict[str, Any]]:
                     if isinstance(v, dict):
                         all_videos.append(v)
     out: list[dict[str, Any]] = []
-    names = [n.strip().lower() for n in (person or "").split("|") if n.strip()]
     for v in all_videos:
         title = re.sub(r"<[^>]+>", "", v.get("title") or "").strip()
         bvid = v.get("bvid") or ""
@@ -397,8 +396,6 @@ async def fetch_bilibili(query: str, person: str = "") -> list[dict[str, Any]]:
             continue
         if not _is_serious_podcast(title, v.get("duration") or ""):
             continue  # 确定性过滤搞笑/短视频
-        if names and not any(n in title.lower() for n in names):
-            continue  # 标题必须包含人物名（中文或英文），排除无关人物视频
         plays = int(v.get("play", 0) or 0)
         pubdate = int(v.get("pubdate", 0) or 0)
         if pubdate and pubdate < since_ts:
