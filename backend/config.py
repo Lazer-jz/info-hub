@@ -141,41 +141,42 @@ KNOWLEDGE_BOARDS = set(BOARD_IDS) - {"biography"}
 # 启用「AI 排行」功能的板块（按使用场景展示主流大模型排行）
 RANKING_BOARDS = {"ai"}
 
-# ---------- 人物播客：主流人物名单（姓名 + YouTube/Bilibili 搜索关键词） ----------
+# ---------- 人物播客：主流人物名单（中文名 + 英文名 + 双语搜索词） ----------
 # 覆盖科技 / 金融 / AI / 加密 / 创业 / 思想等领域的巨头与领袖；可按需增删。
+# 同一人物在不同国家有不同叫法，故中英文都搜，合并去重。
 PERSONS: list[dict] = [
     # 科技公司巨头
-    {"id": "elon_musk",    "name": "马斯克",     "query": "马斯克 访谈", "category": "科技"},
-    {"id": "jensen_huang", "name": "黄仁勋",     "query": "黄仁勋 访谈", "category": "科技"},
-    {"id": "tim_cook",     "name": "库克",       "query": "苹果 库克 访谈", "category": "科技"},
-    {"id": "nadella",      "name": "纳德拉",     "query": "微软 纳德拉 访谈", "category": "科技"},
-    {"id": "zuckerberg",   "name": "扎克伯格",   "query": "扎克伯格 访谈", "category": "科技"},
-    {"id": "bezos",        "name": "贝佐斯",     "query": "贝佐斯 访谈", "category": "科技"},
-    {"id": "bill_gates",   "name": "比尔·盖茨",  "query": "比尔盖茨 访谈", "category": "科技"},
-    {"id": "pichai",       "name": "皮查伊",     "query": "谷歌 皮查伊 访谈", "category": "科技"},
+    {"id": "elon_musk",    "name": "马斯克",     "name_en": "Elon Musk",    "query": "马斯克 访谈", "query_en": "Elon Musk interview", "category": "科技"},
+    {"id": "jensen_huang", "name": "黄仁勋",     "name_en": "Jensen Huang", "query": "黄仁勋 访谈", "query_en": "Jensen Huang interview", "category": "科技"},
+    {"id": "tim_cook",     "name": "库克",       "name_en": "Tim Cook",     "query": "苹果 库克 访谈", "query_en": "Tim Cook interview", "category": "科技"},
+    {"id": "nadella",      "name": "纳德拉",     "name_en": "Satya Nadella", "query": "微软 纳德拉 访谈", "query_en": "Satya Nadella interview", "category": "科技"},
+    {"id": "zuckerberg",   "name": "扎克伯格",   "name_en": "Mark Zuckerberg", "query": "扎克伯格 访谈", "query_en": "Mark Zuckerberg interview", "category": "科技"},
+    {"id": "bezos",        "name": "贝佐斯",     "name_en": "Jeff Bezos",   "query": "贝佐斯 访谈", "query_en": "Jeff Bezos interview", "category": "科技"},
+    {"id": "bill_gates",   "name": "比尔·盖茨",  "name_en": "Bill Gates",   "query": "比尔盖茨 访谈", "query_en": "Bill Gates interview", "category": "科技"},
+    {"id": "pichai",       "name": "皮查伊",     "name_en": "Sundar Pichai", "query": "谷歌 皮查伊 访谈", "query_en": "Sundar Pichai interview", "category": "科技"},
     # 金融公司巨头
-    {"id": "warren_buffett", "name": "巴菲特",   "query": "巴菲特 访谈", "category": "金融"},
-    {"id": "ray_dalio",    "name": "达利欧",     "query": "达利欧 访谈", "category": "金融"},
-    {"id": "charlie_munger", "name": "查理·芒格", "query": "查理芒格 访谈", "category": "金融"},
-    {"id": "schwarzman",   "name": "苏世民",     "query": "苏世民 访谈", "category": "金融"},
-    {"id": "larry_fink",   "name": "拉里·芬克",  "query": "贝莱德 拉里芬克", "category": "金融"},
-    {"id": "jim_simons",   "name": "西蒙斯",     "query": "詹姆斯西蒙斯 访谈", "category": "金融"},
+    {"id": "warren_buffett", "name": "巴菲特",   "name_en": "Warren Buffett", "query": "巴菲特 访谈", "query_en": "Warren Buffett interview", "category": "金融"},
+    {"id": "ray_dalio",    "name": "达利欧",     "name_en": "Ray Dalio",    "query": "达利欧 访谈", "query_en": "Ray Dalio interview", "category": "金融"},
+    {"id": "charlie_munger", "name": "查理·芒格", "name_en": "Charlie Munger", "query": "查理芒格 访谈", "query_en": "Charlie Munger interview", "category": "金融"},
+    {"id": "schwarzman",   "name": "苏世民",     "name_en": "Stephen Schwarzman", "query": "苏世民 访谈", "query_en": "Stephen Schwarzman interview", "category": "金融"},
+    {"id": "larry_fink",   "name": "拉里·芬克",  "name_en": "Larry Fink",   "query": "贝莱德 拉里芬克", "query_en": "Larry Fink interview", "category": "金融"},
+    {"id": "jim_simons",   "name": "西蒙斯",     "name_en": "Jim Simons",   "query": "詹姆斯西蒙斯 访谈", "query_en": "Jim Simons interview", "category": "金融"},
     # AI 公司巨头 / 学术领袖
-    {"id": "sam_altman",   "name": "奥特曼",     "query": "奥特曼 访谈", "category": "AI"},
-    {"id": "hassabis",     "name": "哈萨比斯",   "query": "哈萨比斯 访谈", "category": "AI"},
-    {"id": "ilya",         "name": "苏茨克维",   "query": "伊利亚 苏茨克维", "category": "AI"},
-    {"id": "dario_amodei", "name": "阿莫迪",     "query": "达里奥 阿莫迪", "category": "AI"},
-    {"id": "fei_fei_li",   "name": "李飞飞",     "query": "李飞飞 访谈", "category": "AI"},
-    {"id": "yann_lecun",   "name": "杨立昆",     "query": "杨立昆 访谈", "category": "AI"},
+    {"id": "sam_altman",   "name": "奥特曼",     "name_en": "Sam Altman",   "query": "奥特曼 访谈", "query_en": "Sam Altman interview", "category": "AI"},
+    {"id": "hassabis",     "name": "哈萨比斯",   "name_en": "Demis Hassabis", "query": "哈萨比斯 访谈", "query_en": "Demis Hassabis interview", "category": "AI"},
+    {"id": "ilya",         "name": "苏茨克维",   "name_en": "Ilya Sutskever", "query": "伊利亚 苏茨克维", "query_en": "Ilya Sutskever interview", "category": "AI"},
+    {"id": "dario_amodei", "name": "阿莫迪",     "name_en": "Dario Amodei", "query": "达里奥 阿莫迪", "query_en": "Dario Amodei interview", "category": "AI"},
+    {"id": "fei_fei_li",   "name": "李飞飞",     "name_en": "Fei-Fei Li",   "query": "李飞飞 访谈", "query_en": "Fei-Fei Li interview", "category": "AI"},
+    {"id": "yann_lecun",   "name": "杨立昆",     "name_en": "Yann LeCun",   "query": "杨立昆 访谈", "query_en": "Yann LeCun interview", "category": "AI"},
     # 加密 / 区块链
-    {"id": "justin_sun",   "name": "孙宇晨",     "query": "孙宇晨 访谈", "category": "加密"},
+    {"id": "justin_sun",   "name": "孙宇晨",     "name_en": "Justin Sun",   "query": "孙宇晨 访谈", "query_en": "Justin Sun interview", "category": "加密"},
     # 创业 / 商业
-    {"id": "lei_jun",      "name": "雷军",       "query": "雷军 访谈", "category": "创业"},
-    {"id": "jack_ma",      "name": "马云",       "query": "马云 演讲 访谈", "category": "创业"},
-    {"id": "zhang_yiming", "name": "张一鸣",     "query": "张一鸣 访谈", "category": "创业"},
+    {"id": "lei_jun",      "name": "雷军",       "name_en": "Lei Jun",      "query": "雷军 访谈", "query_en": "Lei Jun interview", "category": "创业"},
+    {"id": "jack_ma",      "name": "马云",       "name_en": "Jack Ma",      "query": "马云 演讲 访谈", "query_en": "Jack Ma interview", "category": "创业"},
+    {"id": "zhang_yiming", "name": "张一鸣",     "name_en": "Zhang Yiming", "query": "张一鸣 访谈", "query_en": "Zhang Yiming interview", "category": "创业"},
     # 播客 / 思想领袖
-    {"id": "naval",        "name": "Naval",      "query": "Naval Ravikant", "category": "思想"},
-    {"id": "lex_fridman",  "name": "Lex Fridman", "query": "Lex Fridman 访谈", "category": "思想"},
+    {"id": "naval",        "name": "Naval",      "name_en": "Naval Ravikant", "query": "Naval Ravikant", "query_en": "Naval Ravikant podcast", "category": "思想"},
+    {"id": "lex_fridman",  "name": "Lex Fridman", "name_en": "Lex Fridman", "query": "Lex Fridman 访谈", "query_en": "Lex Fridman podcast", "category": "思想"},
 ]
 
 # ---------- 信源清单 ----------
@@ -459,12 +460,18 @@ SOURCES = [s for s in SOURCES if s["board"] in BOARD_IDS]
 def sources_for(board_id: str) -> list[dict]:
     """返回某板块启用的信源。"""
     sources = [dict(s) for s in SOURCES if s["board"] == board_id and s.get("enabled")]
-    # 人物播客：按人物名单动态生成 Bilibili 搜索信源
+    # 人物播客：按人物名单动态生成 Bilibili 搜索信源（中英双语）
     if board_id == "biography":
         for p in PERSONS:
             sources.append({
-                "id": f"bili_{p['id']}", "board": "biography",
+                "id": f"bili_{p['id']}_zh", "board": "biography",
                 "name": f"{p['name']} · 播客", "type": "bilibili",
                 "enabled": True, "url": p["query"],
             })
+            if p.get("query_en"):
+                sources.append({
+                    "id": f"bili_{p['id']}_en", "board": "biography",
+                    "name": f"{p['name_en']} · Podcast", "type": "bilibili",
+                    "enabled": True, "url": p["query_en"],
+                })
     return sources
