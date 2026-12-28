@@ -169,11 +169,11 @@
               <input v-model="globalQuery" @keyup.enter="openGlobalSearch" placeholder="全局搜索…" />
             </div>
             <div class="tabs">
-              <button v-if="!biographyEnabled" :class="{ active: tab === 'digest' }" @click="tab = 'digest'; moreOpen = false">
+              <button :class="{ active: tab === 'digest' }" @click="tab = 'digest'; moreOpen = false">
                 <span v-html="icon('newspaper', 16)"></span> 简报
               </button>
               <button v-if="biographyEnabled" :class="{ active: tab === 'bio' }" @click="tab = 'bio'; moreOpen = false">
-                <span v-html="icon('id-card', 16)"></span> 传记
+                <span v-html="icon('id-card', 16)"></span> 档案
               </button>
               <button :class="{ active: tab === 'chat' }" @click="tab = 'chat'; moreOpen = false">
                 <span v-html="icon('message-square', 16)"></span> 对话
@@ -239,7 +239,7 @@
               <select v-model="sortOrder" @change="loadArticles">
                 <option value="time">最新</option>
                 <option value="importance">最有价值</option>
-                <option v-if="current === 'papers'" value="heat">🔥 热度最高</option>
+                <option v-if="current === 'papers' || current === 'biography'" value="heat">🔥 热度最高</option>
               </select>
             </label>
             <label class="filter" title="按阅读深度筛选：精读 = 需读原文（含关键数据/论证/方法论），扫读 = 看摘要即可">
@@ -1155,6 +1155,6 @@
       </div>
     </div>
   </div>
-  <script src="/static/app.js?v=38"></script>
+  <script src="/static/app.js?v=39"></script>
 </body>
 </html>

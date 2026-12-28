@@ -30,6 +30,7 @@ DEEPSEEK_MODEL = os.getenv("DEEPSEEK_MODEL", "deepseek-chat").strip()
 DEEPSEEK_REASONER_MODEL = os.getenv("DEEPSEEK_REASONER_MODEL", "deepseek-reasoner").strip()
 GITHUB_TOKEN = os.getenv("GITHUB_TOKEN", "").strip()
 FRED_API_KEY = os.getenv("FRED_API_KEY", "").strip()
+YOUTUBE_API_KEY = os.getenv("YOUTUBE_API_KEY", "").strip()
 PORT = int(os.getenv("PORT", "18760"))
 
 # 每日 token 硬预算（0=不限制）；超限后所有 LLM 调用停止，避免误烧钱
@@ -126,8 +127,8 @@ BOARDS: list[dict] = [
      "desc": "计算机科学、系统、编程语言与计算理论前沿"},
     {"id": "translation", "name": "语言翻译", "interval": 180,
      "desc": "自然语言、数学语言、计算机语言之间的关系与转换"},
-    {"id": "biography",  "name": "人物传记", "interval": 0,
-     "desc": "按时代与身份分类的影响世界的历史人物与当代名人传记"},
+    {"id": "biography",  "name": "人物播客", "interval": 360,
+     "desc": "主流人物最新访谈 / 播客 / 视频（高播放，权威源）"},
 ]
 
 BOARD_IDS = [b["id"] for b in BOARDS]
@@ -139,6 +140,21 @@ KNOWLEDGE_BOARDS = set(BOARD_IDS) - {"biography"}
 
 # 启用「AI 排行」功能的板块（按使用场景展示主流大模型排行）
 RANKING_BOARDS = {"ai"}
+
+# ---------- 人物播客：主流人物名单（姓名 + YouTube 搜索关键词） ----------
+# 覆盖科技 / 创业 / 投资 / 思想领袖等当代主流人物；可按需增删。
+PERSONS: list[dict] = [
+    {"id": "justin_sun",   "name": "孙宇晨",   "query": "孙宇晨 访谈"},
+    {"id": "elon_musk",    "name": "马斯克",   "query": "Elon Musk 访谈"},
+    {"id": "sam_altman",   "name": "奥特曼",   "query": "Sam Altman 访谈"},
+    {"id": "jensen_huang", "name": "黄仁勋",   "query": "黄仁勋 访谈"},
+    {"id": "ray_dalio",    "name": "达利欧",   "query": "Ray Dalio 访谈"},
+    {"id": "warren_buffett", "name": "巴菲特", "query": "巴菲特 访谈"},
+    {"id": "naval",        "name": "Naval",    "query": "Naval Ravikant 播客"},
+    {"id": "lei_jun",      "name": "雷军",     "query": "雷军 访谈"},
+    {"id": "jack_ma",      "name": "马云",     "query": "马云 演讲 访谈"},
+    {"id": "zhang_yiming", "name": "张一鸣",   "query": "张一鸣 访谈"},
+]
 
 # ---------- 信源清单 ----------
 # 每条：{id, board, name, url, type, enabled}
@@ -420,4 +436,13 @@ SOURCES = [s for s in SOURCES if s["board"] in BOARD_IDS]
 
 def sources_for(board_id: str) -> list[dict]:
     """返回某板块启用的信源。"""
-    return [dict(s) for s in SOURCES if s["board"] == board_id and s.get("enabled")]
+    sources = [dict(s) for s in SOURCES if s["board"] == board_id and s.get("enabled")]
+    # 人物播客：按人物名单动态生成 YouTube 搜索信源
+    if board_id == "biography":
+        for p in PERSONS:
+            sources.append({
+                "id": f"yt_{p['id']}", "board": "biography",
+                "name": f"{p['name']} · 播客", "type": "youtube",
+                "enabled": True, "url": p["query"],
+            })
+    return sources

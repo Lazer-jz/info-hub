@@ -248,3 +248,53 @@ async def fetch_arxiv(category: str) -> list[dict[str, Any]]:
         if cit:
             p["title"] = f"{p['title']}  📊{cit}"
     return papers
+
+
+async def fetch_youtube(query: str) -> list[dict[str, Any]]:
+    """YouTube Data API 搜索人物访谈/播客视频（近 90 天、高播放优先）。需 YOUTUBE_API_KEY。"""
+    if not config.YOUTUBE_API_KEY:
+        return []
+    since = (datetime.now(timezone.utc) - timedelta(days=90)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    async with _http_client() as client:
+        try:
+            resp = await client.get(
+                "https://www.googleapis.com/youtube/v3/search",
+                params={"part": "snippet", "q": query, "type": "video",
+                        "maxResults": 12, "order": "viewCount", "publishedAfter": since,
+                        "key": config.YOUTUBE_API_KEY},
+            )
+            resp.raise_for_status()
+            items = resp.json().get("items", [])
+            ids = [it["id"]["videoId"] for it in items if "videoId" in it.get("id", {})]
+            if not ids:
+                return []
+            resp2 = await client.get(
+                "https://www.googleapis.com/youtube/v3/videos",
+                params={"part": "statistics,snippet", "id": ",".join(ids),
+                        "key": config.YOUTUBE_API_KEY},
+            )
+            resp2.raise_for_status()
+            vmap = {v["id"]: v for v in resp2.json().get("items", [])}
+        except Exception as e:  # noqa: BLE001
+            log.warning("YouTube 抓取失败 %s: %s", query, e)
+            return []
+    out: list[dict[str, Any]] = []
+    for it in items:
+        vid = it.get("id", {}).get("videoId", "")
+        sn = it.get("snippet", {})
+        title = (sn.get("title") or "").strip()
+        if not title or not vid:
+            continue
+        v = vmap.get(vid, {})
+        views = int(v.get("statistics", {}).get("viewCount", 0) or 0)
+        published = sn.get("publishedAt", "")
+        desc = (sn.get("description") or "")[: config.MAX_CONTENT_CHARS]
+        out.append({
+            "title": title + (f"  👁{views:,}" if views else ""),
+            "url": f"https://www.youtube.com/watch?v={vid}",
+            "published_at": published,
+            "content": desc,
+            "author": sn.get("channelTitle", ""),
+            "heat": views,
+        })
+    return out

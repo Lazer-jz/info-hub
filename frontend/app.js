@@ -47,7 +47,7 @@ const BOARD_ICONS = {
   papers: 'file-text',
   computer: 'cpu',
   translation: 'languages',
-  biography: 'id-card',
+  biography: 'mic',
 };
 
 // AI 排行：把 10 个使用场景按用途分区，便于快速定位
@@ -2145,7 +2145,7 @@ createApp({
     async function selectBoard(id) {
       home.value = false;
       current.value = id;
-      tab.value = (id === 'biography') ? 'bio' : 'digest';
+      tab.value = 'digest';
       keyword.value = '';
       minImportance.value = 0;
       rankingMsg.value = '';
@@ -2166,7 +2166,7 @@ createApp({
       frameworkMsg.value = '';
       compareData.value = null;
       depthFilter.value = 'all';
-      if (id !== 'papers' && sortOrder.value === 'heat') sortOrder.value = 'time';
+      if (id !== 'papers' && id !== 'biography' && sortOrder.value === 'heat') sortOrder.value = 'time';
       await Promise.all([loadDigest(), loadArticles(), loadPlainExplain(), loadKnowledge(), loadRanking(), loadSessions(), loadSearchReq()]);
     }
 
