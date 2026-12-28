@@ -22,3 +22,9 @@ apscheduler>=3.10,<4.0
 # 数据校验与配置
 pydantic>=2.0,<3.0
 python-dotenv>=1.0,<2.0
+
+# 经济/股票数据（AKShare 权威数据源）
+akshare>=1.14,<2.0
+
+# Bilibili 抓取（人物播客板块，处理 WBI 签名）
+bilibili-api-python>=17,<18

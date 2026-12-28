@@ -437,12 +437,12 @@ SOURCES = [s for s in SOURCES if s["board"] in BOARD_IDS]
 def sources_for(board_id: str) -> list[dict]:
     """返回某板块启用的信源。"""
     sources = [dict(s) for s in SOURCES if s["board"] == board_id and s.get("enabled")]
-    # 人物播客：按人物名单动态生成 YouTube 搜索信源
+    # 人物播客：按人物名单动态生成 Bilibili 搜索信源
     if board_id == "biography":
         for p in PERSONS:
             sources.append({
-                "id": f"yt_{p['id']}", "board": "biography",
-                "name": f"{p['name']} · 播客", "type": "youtube",
+                "id": f"bili_{p['id']}", "board": "biography",
+                "name": f"{p['name']} · 播客", "type": "bilibili",
                 "enabled": True, "url": p["query"],
             })
     return sources

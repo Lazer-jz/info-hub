@@ -12,7 +12,7 @@ echo ============================================
 echo Python: %PY%
 echo.
 
-"%PY%" -c "import fastapi, uvicorn, feedparser, trafilatura, jieba, httpx, apscheduler, dotenv, rank_bm25, rapidfuzz, ddgs" >nul 2>nul
+"%PY%" -c "import fastapi, uvicorn, feedparser, trafilatura, jieba, httpx, apscheduler, dotenv, rank_bm25, rapidfuzz, ddgs, bilibili_api, akshare" >nul 2>nul
 if errorlevel 1 (
     echo Installing dependencies, please wait...
     "%PY%" -m pip install -r requirements.txt

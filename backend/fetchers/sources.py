@@ -21,6 +21,8 @@ async def _fetch_source(src: dict) -> list[dict]:
         return await base.fetch_arxiv(src["url"])
     if typ == "youtube":
         return await base.fetch_youtube(src["url"])
+    if typ == "bilibili":
+        return await base.fetch_bilibili(src["url"])
     if typ == "api" and "huggingface" in src["url"]:
         return await base.fetch_hf_papers(src["url"])
     log.warning("未知信源类型: %s (%s)", typ, src["id"])

@@ -298,3 +298,47 @@ async def fetch_youtube(query: str) -> list[dict[str, Any]]:
             "heat": views,
         })
     return out
+
+
+async def fetch_bilibili(query: str) -> list[dict[str, Any]]:
+    """Bilibili 搜索人物访谈/播客视频（高播放优先，近 180 天）。"""
+    try:
+        from bilibili_api import search as bili_search
+    except ImportError:
+        log.warning("未安装 bilibili-api-python，跳过 Bilibili 抓取")
+        return []
+    now_ts = int(datetime.now(timezone.utc).timestamp())
+    since_ts = now_ts - 180 * 86400
+    try:
+        result = await bili_search.search(query, page=1)
+    except Exception as e:  # noqa: BLE001
+        log.warning("Bilibili 搜索失败 %s: %s", query, e)
+        return []
+    out: list[dict[str, Any]] = []
+    for group in (result or {}).get("result", []) if isinstance(result, dict) else []:
+        if not isinstance(group, dict) or group.get("result_type") != "video":
+            continue
+        for v in group.get("data", []) if isinstance(group.get("data"), list) else []:
+            if not isinstance(v, dict):
+                continue
+            title = re.sub(r"<[^>]+>", "", v.get("title") or "").strip()
+            bvid = v.get("bvid") or ""
+            if not title or not bvid:
+                continue
+            plays = int(v.get("play", 0) or 0)
+            pubdate = int(v.get("pubdate", 0) or 0)
+            if pubdate and pubdate < since_ts:
+                continue  # 过滤过旧视频（时效性）
+            published = (datetime.fromtimestamp(pubdate, tz=timezone.utc).isoformat(timespec="seconds")
+                         if pubdate else None)
+            out.append({
+                "title": title + (f"  ▶{plays:,}" if plays else ""),
+                "url": f"https://www.bilibili.com/video/{bvid}",
+                "published_at": published,
+                "content": (v.get("description") or "")[: config.MAX_CONTENT_CHARS],
+                "author": v.get("author") or "",
+                "heat": plays,
+            })
+    # 按播放量倒序（高播放优先）
+    out.sort(key=lambda x: x["heat"], reverse=True)
+    return out
