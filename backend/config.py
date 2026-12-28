@@ -465,15 +465,16 @@ def sources_for(board_id: str) -> list[dict]:
     # 人物播客：按人物名单动态生成 Bilibili 搜索信源（中英双语）
     if board_id == "biography":
         for p in PERSONS:
+            person_names = "|".join(n for n in (p.get("name", ""), p.get("name_en", "")) if n)
             sources.append({
                 "id": f"bili_{p['id']}_zh", "board": "biography",
                 "name": f"{p['name']} · 播客", "type": "bilibili",
-                "enabled": True, "url": p["query"],
+                "enabled": True, "url": p["query"], "person": person_names,
             })
             if p.get("query_en"):
                 sources.append({
                     "id": f"bili_{p['id']}_en", "board": "biography",
                     "name": f"{p['name_en']} · Podcast", "type": "bilibili",
-                    "enabled": True, "url": p["query_en"],
+                    "enabled": True, "url": p["query_en"], "person": person_names,
                 })
     return sources

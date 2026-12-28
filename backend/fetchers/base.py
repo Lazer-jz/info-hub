@@ -310,8 +310,63 @@ async def fetch_youtube(query: str) -> list[dict[str, Any]]:
     return out
 
 
-async def fetch_bilibili(query: str) -> list[dict[str, Any]]:
-    """Bilibili 搜索人物访谈/播客视频（高播放优先，近 180 天）。"""
+# 搞笑/无关内容排除词（标题命中即丢弃）
+_BAD_TITLE_KEYWORDS = (
+    "搞笑", "鬼畜", "恶搞", "沙雕", "整活", "吐槽", "名场面",
+    "直播回放", "直播录播", "直播间", "礼物特效", "实况",
+    "解说", "电影解说", "影视",
+    "吃瓜", "八卦",
+    "meme", "funny", "parody", "prank",
+)
+# 访谈/播客类关键词（短视频需命中其一才保留）
+_INTERVIEW_KEYWORDS = (
+    "访谈", "专访", "对话", "采访", "演讲", "播客", "座谈", "实录", "完整",
+    "深度", "interview", "podcast", "talk", "conversation", "speech",
+)
+
+
+def _duration_seconds(dur: str) -> int | None:
+    """解析 Bilibili 时长（"mm:ss" 或 "hh:mm:ss"，mm 可超过 60）。"""
+    if not dur:
+        return None
+    parts = [int(x) for x in str(dur).split(":") if x.isdigit()]
+    if len(parts) == 2:
+        return parts[0] * 60 + parts[1]
+    if len(parts) == 3:
+        return parts[0] * 3600 + parts[1] * 60 + parts[2]
+    return None
+
+
+def _is_serious_podcast(title: str, duration: str) -> bool:
+    """确定性筛选：排除搞笑/鬼畜等无关内容，保留正经访谈与播客。
+
+    规则（可解释、零 LLM）：
+    - 标题命中搞笑/鬼畜/解说等排除词 → 丢弃；
+    - 8 分钟以上 → 保留（长视频基本是正经内容）；
+    - 8 分钟以下 → 仅当标题含访谈/专访/演讲等关键词才保留（排除搞笑短视频）。
+    """
+    t = (title or "").lower()
+    for bad in _BAD_TITLE_KEYWORDS:
+        if bad in t:
+            return False
+    # 直播内容：仅保留「访谈/专访」类直播（如直播访谈），排除测试/带货/游戏等直播
+    if "直播" in t and not any(k in t for k in ("访谈", "专访", "对话", "采访", "座谈")):
+        return False
+    has_interview = any(k in t for k in _INTERVIEW_KEYWORDS)
+    secs = _duration_seconds(duration)
+    if secs is None:
+        return True  # 无时长信息时保留（交给后续摘要评分）
+    if secs >= 8 * 60:
+        return True
+    return has_interview
+
+
+async def fetch_bilibili(query: str, person: str = "") -> list[dict[str, Any]]:
+    """Bilibili 搜索人物访谈/播客视频（高播放优先，近 180 天，确定性过滤搞笑内容）。
+
+    person：形如 "孙宇晨|Justin Sun" 的人物名（中英文），标题必须包含其一，
+    以排除搜索模糊匹配到的同名/无关人物视频。
+    """
     try:
         from bilibili_api import search as bili_search
     except ImportError:
@@ -319,37 +374,52 @@ async def fetch_bilibili(query: str) -> list[dict[str, Any]]:
         return []
     now_ts = int(datetime.now(timezone.utc).timestamp())
     since_ts = now_ts - 180 * 86400
+    all_videos: list[dict] = []
     async with _bili_semaphore():
-        try:
-            result = await bili_search.search(query, page=1)
-        except Exception as e:  # noqa: BLE001
-            log.warning("Bilibili 搜索失败 %s: %s", query, e)
-            return []
+        for page in (1, 2):
+            try:
+                result = await bili_search.search(query, page=page)
+            except Exception as e:  # noqa: BLE001
+                log.warning("Bilibili 搜索失败 %s (第%d页): %s", query, page, e)
+                break
+            for group in (result or {}).get("result", []) if isinstance(result, dict) else []:
+                if not isinstance(group, dict) or group.get("result_type") != "video":
+                    continue
+                for v in group.get("data", []) if isinstance(group.get("data"), list) else []:
+                    if isinstance(v, dict):
+                        all_videos.append(v)
     out: list[dict[str, Any]] = []
-    for group in (result or {}).get("result", []) if isinstance(result, dict) else []:
-        if not isinstance(group, dict) or group.get("result_type") != "video":
+    names = [n.strip().lower() for n in (person or "").split("|") if n.strip()]
+    for v in all_videos:
+        title = re.sub(r"<[^>]+>", "", v.get("title") or "").strip()
+        bvid = v.get("bvid") or ""
+        if not title or not bvid:
             continue
-        for v in group.get("data", []) if isinstance(group.get("data"), list) else []:
-            if not isinstance(v, dict):
-                continue
-            title = re.sub(r"<[^>]+>", "", v.get("title") or "").strip()
-            bvid = v.get("bvid") or ""
-            if not title or not bvid:
-                continue
-            plays = int(v.get("play", 0) or 0)
-            pubdate = int(v.get("pubdate", 0) or 0)
-            if pubdate and pubdate < since_ts:
-                continue  # 过滤过旧视频（时效性）
-            published = (datetime.fromtimestamp(pubdate, tz=timezone.utc).isoformat(timespec="seconds")
-                         if pubdate else None)
-            out.append({
-                "title": title + (f"  ▶{plays:,}" if plays else ""),
-                "url": f"https://www.bilibili.com/video/{bvid}",
-                "published_at": published,
-                "content": (v.get("description") or "")[: config.MAX_CONTENT_CHARS],
-                "author": v.get("author") or "",
-                "heat": plays,
-            })
-    # 按播放量倒序（高播放优先）
-    out.sort(key=lambda x: x["heat"], reverse=True)
-    return out
+        if not _is_serious_podcast(title, v.get("duration") or ""):
+            continue  # 确定性过滤搞笑/短视频
+        if names and not any(n in title.lower() for n in names):
+            continue  # 标题必须包含人物名（中文或英文），排除无关人物视频
+        plays = int(v.get("play", 0) or 0)
+        pubdate = int(v.get("pubdate", 0) or 0)
+        if pubdate and pubdate < since_ts:
+            continue  # 过滤过旧视频（时效性）
+        published = (datetime.fromtimestamp(pubdate, tz=timezone.utc).isoformat(timespec="seconds")
+                     if pubdate else None)
+        out.append({
+            "title": title + (f"  ▶{plays:,}" if plays else ""),
+            "url": f"https://www.bilibili.com/video/{bvid}",
+            "published_at": published,
+            "content": (v.get("description") or "")[: config.MAX_CONTENT_CHARS],
+            "author": v.get("author") or "",
+            "heat": plays,
+        })
+    # 去重 + 按播放量倒序（高播放优先）
+    seen: set[str] = set()
+    deduped: list[dict[str, Any]] = []
+    for item in out:
+        if item["url"] in seen:
+            continue
+        seen.add(item["url"])
+        deduped.append(item)
+    deduped.sort(key=lambda x: x["heat"], reverse=True)
+    return deduped
