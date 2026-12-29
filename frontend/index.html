@@ -69,9 +69,9 @@
         </nav>
 
         <div class="sidebar-foot">
-          <button class="btn-ghost" @click="refreshAll" :disabled="busyAll">
-            <span v-html="icon('refresh-cw', 15)"></span>
-            <span>{{ busyAll ? '刷新中…' : '全部刷新' }}</span>
+          <button class="btn-ghost" @click="refreshAll" :title="refreshRunning ? '后台刷新进行中，点击可重新提交' : '刷新全部板块'">
+            <span v-html="icon(refreshRunning ? 'loader' : 'refresh-cw', 15, refreshRunning ? 'spin' : '')"></span>
+            <span>{{ refreshRunning ? '后台刷新中' : '全部刷新' }}</span>
           </button>
           <button class="btn-ghost" @click="toggleTheme" style="margin-top:8px">
             <span v-html="icon(lightMode ? 'moon' : 'sun', 15)"></span>
@@ -1245,6 +1245,6 @@
       </div>
     </div>
   </div>
-  <script src="/static/app.js?v=41"></script>
+  <script src="/static/app.js?v=42"></script>
 </body>
 </html>

@@ -8,6 +8,7 @@ import asyncio
 import json
 import logging
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query
@@ -26,6 +27,9 @@ logging.basicConfig(
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
 )
 log = logging.getLogger("main")
+
+# 后台刷新状态（/api/refresh-all 立即返回，前端轮询 /api/refresh-status）
+_refresh_state: dict[str, Any] = {"running": False, "finished_at": None, "total_new": 0}
 
 
 @asynccontextmanager
@@ -524,11 +528,35 @@ async def api_refresh(board_id: str) -> dict[str, Any]:
 
 
 @app.post("/api/refresh-all")
-async def api_refresh_all() -> list[dict[str, Any]]:
-    async def one(bid: str) -> dict:
-        return await scheduler.refresh_and_summarize(bid)
-    returns = await asyncio.gather(*(one(b["id"]) for b in config.BOARDS))
-    return list(returns)
+async def api_refresh_all() -> dict[str, Any]:
+    """后台刷新全部板块：立即返回，刷新在后台进行，前端轮询 /api/refresh-status。"""
+    if _refresh_state["running"]:
+        return {"started": False, "message": "刷新已在后台进行中"}
+
+    async def _do():
+        try:
+            async def one(bid: str) -> dict:
+                return await scheduler.refresh_and_summarize(bid)
+            results = await asyncio.gather(
+                *(one(b["id"]) for b in config.BOARDS), return_exceptions=True
+            )
+            _refresh_state["total_new"] = sum(
+                (r.get("new") or 0) for r in results if isinstance(r, dict)
+            )
+        finally:
+            _refresh_state["running"] = False
+            _refresh_state["finished_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+    _refresh_state["running"] = True
+    _refresh_state["finished_at"] = None
+    _refresh_state["total_new"] = 0
+    asyncio.create_task(_do())
+    return {"started": True, "message": "后台刷新已开始"}
+
+
+@app.get("/api/refresh-status")
+async def api_refresh_status() -> dict[str, Any]:
+    return dict(_refresh_state)
 
 
 # ---------------- 深度研究（多智能体 Plan-Execute-Synthesize） ----------------

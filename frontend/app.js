@@ -1888,6 +1888,7 @@ createApp({
     const depthFilter = ref('all');   // 'all' | 'deep' | 'skim' 阅读深度筛选
     const busy = ref(false);
     const busyAll = ref(false);
+    const refreshRunning = ref(false);
     const msg = ref('');
     const moreOpen = ref(false);
     const digestMode = ref('expert');   // 'expert' | 'plain'
@@ -2347,19 +2348,35 @@ createApp({
     }
 
     async function refreshAll() {
-      busyAll.value = true;
-      msg.value = '正在刷新全部板块…';
+      msg.value = '已提交后台刷新…';
       try {
-        const rs = await api('/api/refresh-all', { method: 'POST' });
-        const total = rs.reduce((s, r) => s + (r.new || 0), 0);
-        msg.value = `✅ 全部板块刷新完成，共新增 ${total} 条。`;
-        await loadBoards();
-        await Promise.all([loadDigest(), loadArticles(), loadPlainExplain(), loadKnowledge(), loadRanking(), loadSessions()]);
+        const r = await api('/api/refresh-all', { method: 'POST' });
+        msg.value = r.started
+          ? '后台刷新中，完成后自动更新（期间可正常使用）…'
+          : (r.message || '刷新已在后台进行中');
+        if (r.started) pollRefresh();
       } catch (e) {
         msg.value = '❌ 刷新失败：' + e.message;
-      } finally {
-        busyAll.value = false;
       }
+    }
+
+    async function pollRefresh() {
+      refreshRunning.value = true;
+      for (let i = 0; i < 360; i++) {  // 每 5 秒轮询，最多 30 分钟
+        await new Promise(res => setTimeout(res, 5000));
+        let s = null;
+        try { s = await api('/api/refresh-status'); } catch (_) { /* 忽略单次轮询失败 */ }
+        if (s && !s.running) {
+          msg.value = `✅ 全部板块刷新完成，共新增 ${s.total_new || 0} 条。`;
+          refreshRunning.value = false;
+          try {
+            await loadBoards();
+            await Promise.all([loadDigest(), loadArticles(), loadPlainExplain(), loadKnowledge(), loadRanking(), loadSessions()]);
+          } catch (_) { /* 数据加载失败不影响状态复位 */ }
+          return;
+        }
+      }
+      refreshRunning.value = false;
     }
 
     // ---------- 会话（每个板块独立） ----------
@@ -3261,7 +3278,7 @@ createApp({
       boards, current, home, status, tab, currentBoard, knowledgeEnabled, rankingEnabled, timelineEnabled, timelineData, timelineGroups, biographyEnabled, bioEraOptions, bioCategoryOptions, filteredBios, activeBioData,
       worldTree, boardGroups, goHome, branchPath, nodeStyle, levelStyle,
       articles, digest, plainExplain, busyExplain, knowledge, busyKnowledge, openNoun, ranking, activeScenario, activeScenarioData, scenarioGroups, busyRanking, rankingMsg, activeMilestone, bioEra, bioCategory, activeBio,
-      keyword, minImportance, sortOrder, depthFilter, busy, busyAll, msg,
+      keyword, minImportance, sortOrder, depthFilter, busy, busyAll, refreshRunning, msg,
       sessions, activeSession, activeSessionTitle, messages, question, streaming, streamText, webSearch, chatMode, analysisFramework, msgBox,
       toolOpen, toolMode, toolInput, toolData, toolResult, toolBusy, runTool,
       moreOpen, digestMode, expandedArticles, toggleArticle, globalQuery, globalResults, globalBusy, globalSearched, runGlobalSearch, openGlobalSearch,
