@@ -1,31 +1,36 @@
 /* ============================================================
-   ONEPIECE — 极简主题（Minimal / Graphite & Indigo）
-   设计原则：少即是多
-   - 中性石墨底 + 单一靛蓝强调色，无渐变、无光晕
-   - 细边框、扁平卡片、大量留白、清晰字号层级
-   - 图标统一使用 Lucide (26.6k★)
+   ONEPIECE — 赛博主题（Cyber / Night City Cyan）
+   参考：propjockey/augmented-ui（切角）、starside-io/nocturne（夜之城
+   设计语言：近黑底 + 单一霓虹强调 + 大写字距排版）、sebyx07/cybercore-css
+   设计语言：虚空黑底 + 霓虹青单色 + 切角卡片 + Orbitron 标题 +
+   JetBrains Mono 数字标签 + 透视网格背景
    ============================================================ */
 :root {
-  --bg: #121418;
-  --sidebar: #15181d;
-  --panel: #1b1f26;
-  --panel2: #21262f;
-  --panel3: #282e39;
-  --border: #2b323e;
-  --border-soft: #232932;
-  --text: #e9eaee;
-  --text-2: #c2c5cd;
-  --muted: #8a8f9b;
-  --faint: #5c616c;
-  --primary: #5b6ee1;
-  --primary-2: #7d8bf0;
-  --primary-soft: rgba(91,110,225,.14);
-  --success: #3fce9c;
-  --success-soft: rgba(63,206,156,.13);
-  --warning: #e0a63c;
-  --warning-soft: rgba(224,166,60,.13);
-  --danger: #e05d55;
-  --danger-soft: rgba(224,93,85,.13);
+  --bg: #06080d;
+  --sidebar: #080b12;
+  --panel: #0c1018;
+  --panel2: #111623;
+  --panel3: #171d2c;
+  --border: #1f2739;
+  --border-soft: #161d2b;
+  --text: #d6e4f0;
+  --text-2: #a8bcd0;
+  --muted: #66788f;
+  --faint: #43536b;
+  --primary: #00f0ff;
+  --primary-2: #5ff5ff;
+  --primary-soft: rgba(0,240,255,.10);
+  --success: #00ff9d;
+  --success-soft: rgba(0,255,157,.12);
+  --warning: #fcee0a;
+  --warning-soft: rgba(252,238,10,.10);
+  --danger: #ff0055;
+  --danger-soft: rgba(255,0,85,.12);
+  /* 赛博专属：字体与切角 */
+  --font-display: "Orbitron", "Microsoft YaHei", sans-serif;
+  --font-mono: "JetBrains Mono", "Sarasa Mono SC", monospace;
+  --cut: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%);
+  --cut-sm: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%);
   --radius: 12px;
   --radius-sm: 8px;
   --shadow: 0 4px 20px rgba(0,0,0,.35);
@@ -49,7 +54,12 @@ html, body { height: 100%; }
 body {
   margin: 0;
   font-family: "Inter", -apple-system, "Segoe UI", "Microsoft YaHei", Roboto, sans-serif;
-  background: var(--bg);
+  /* 透视网格背景（赛博签名）：细线网格 + 顶部霓虹微光 */
+  background:
+    radial-gradient(1100px 480px at 75% -8%, rgba(0,240,255,.07), transparent 55%),
+    repeating-linear-gradient(0deg, rgba(0,240,255,.025) 0 1px, transparent 1px 44px),
+    repeating-linear-gradient(90deg, rgba(0,240,255,.025) 0 1px, transparent 1px 44px),
+    var(--bg);
   color: var(--text);
   font-size: 14px;
   -webkit-font-smoothing: antialiased;
@@ -1369,25 +1379,25 @@ button.fw-concept-name:hover { color: var(--primary-2); text-decoration: underli
 .article-quote { margin-top: 10px; }
 .quote-result { margin-top: 10px; background: var(--panel2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 12px 14px; }
 
-/* ---------- 亮色主题（极简纸白） ---------- */
+/* ---------- 亮色主题（Day City：白底 + 霓虹青压暗） ---------- */
 html.light {
-  --bg: #f7f7f5;
-  --sidebar: #f1f1ee;
+  --bg: #eef1f4;
+  --sidebar: #e6eaef;
   --panel: #ffffff;
-  --panel2: #f4f4f1;
-  --panel3: #e9e9e4;
-  --border: #e0e0d9;
-  --border-soft: #eaeae3;
-  --text: #1c1f26;
-  --text-2: #3a3f4c;
-  --muted: #6b7280;
-  --faint: #a0a5b0;
-  --primary: #4a5fd0;
-  --primary-2: #3f55c4;
-  --primary-soft: rgba(74,95,208,.10);
+  --panel2: #f2f5f8;
+  --panel3: #e4e9ef;
+  --border: #ccd5de;
+  --border-soft: #dde4ea;
+  --text: #10161f;
+  --text-2: #2c3644;
+  --muted: #5d6b7c;
+  --faint: #94a1af;
+  --primary: #00a8c2;
+  --primary-2: #00879b;
+  --primary-soft: rgba(0,168,194,.10);
 }
 html.light body { background: var(--bg); }
-html.light .topbar { background: rgba(255,255,255,.8); }
+html.light .topbar { background: rgba(255,255,255,.85); }
 
 /* ---------- 移动端适配 ---------- */
 @media (max-width: 860px) {
@@ -1400,52 +1410,104 @@ html.light .topbar { background: rgba(255,255,255,.8); }
 }
 
 /* ============================================================
-   极简覆盖层（去装饰化）
-   原则：去掉渐变 / 光晕 / 重阴影，统一为扁平 + 细边框 + 留白
+   赛博覆盖层（Cyber / Night City）
+   签名：切角卡片 + 霓虹青发光 + Orbitron 大写字距标题 +
+   JetBrains Mono 数字标签 + HUD 线条
    ============================================================ */
 
-/* 侧栏：去渐变，纯平 */
-.sidebar { background: var(--sidebar); }
+/* 侧栏：扁平 + 右侧霓虹细线 */
+.sidebar { background: var(--sidebar); border-right: 1px solid var(--border); }
 
-/* 导航选中态：去渐变与发光，改用左侧竖线指示 */
-.nav-item.active { background: var(--panel2); color: var(--text); }
-.nav-item.active::before { box-shadow: none; background: var(--primary); }
-.nav-item.active .nav-count { background: var(--panel3); color: var(--text-2); }
+/* 导航选中：左侧霓虹竖条 + 微光 */
+.nav-item.active { background: rgba(0,240,255,.08); color: var(--text); }
+.nav-item.active::before {
+  background: var(--primary);
+  box-shadow: 0 0 10px rgba(0,240,255,.7);
+}
+.nav-item.active .nav-count { background: var(--panel3); color: var(--primary-2); }
+.nav-label { font-family: var(--font-mono); letter-spacing: 2px; }
 
-/* 顶部栏：去半透明模糊，纯色 */
-.topbar { background: var(--bg); }
+/* 顶部栏：纯色 + 底部霓虹细线 */
+.topbar { background: var(--bg); border-bottom: 1px solid var(--border);
+  box-shadow: 0 1px 0 rgba(0,240,255,.12); }
 
-/* 板块图标：去金色描边 */
-.bh-icon { border-color: var(--border); }
+/* 标题排版：Orbitron + 大写字距（赛博排版签名） */
+.brand-title, .board-head h1, .home-title h1, .section-title, .fw-title {
+  font-family: var(--font-display);
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+}
+.brand-sub { font-family: var(--font-mono); letter-spacing: 2px; font-size: 10px; }
 
-/* 标签页选中：去阴影 */
-.tabs button.active { box-shadow: none; background: var(--panel3); color: var(--text); }
-
-/* 主按钮：去渐变与光晕，纯色 */
-.btn-primary { background: var(--primary); box-shadow: none; }
-.btn-primary:hover:not(:disabled) { filter: brightness(1.08); box-shadow: none; }
-.btn-explain { background: var(--success); color: #06251a; box-shadow: none; }
-
-/* 卡片：去重阴影 */
-.explain-card, .digest-card, .fw-block, .mi-card, .stock-box, .mm-card,
-.quiz-card, .cmp-col, .note-panel, .search-result, .bio-card {
-  box-shadow: none;
+/* 数字/标签：等宽字体（终端感） */
+.nav-count, .rev-meta, .section-count, .stock-metric span, .digest-meta,
+.bh-sources, .rev-board, .mi-sub, .quiz-hint, .hint {
+  font-family: var(--font-mono);
 }
 
-/* 通知条：去金色描边 */
-.notice { border-color: var(--border); }
+/* 切角按钮（赛博签名 · augmented-ui 风格） */
+.btn-primary {
+  background: var(--primary); color: #021417; box-shadow: 0 0 14px rgba(0,240,255,.35);
+  clip-path: var(--cut-sm); border-radius: 0;
+}
+.btn-primary:hover:not(:disabled) { filter: brightness(1.1);
+  box-shadow: 0 0 20px rgba(0,240,255,.55); }
+.btn-primary:disabled { box-shadow: none; }
+.btn-explain { background: var(--success); color: #02180d; box-shadow: none;
+  clip-path: var(--cut-sm); border-radius: 0; }
+.btn-send { background: var(--primary); color: #021417; border-radius: 0;
+  clip-path: var(--cut-sm); }
 
-/* 品牌徽记：保持克制 */
-.brand-icon, .home-title-icon { box-shadow: none; }
+/* 切角卡片（HUD 面板感） */
+.digest-card, .fw-block, .mi-card, .quiz-card, .mm-card, .cmp-col,
+.explain-card, .podcast-search-box {
+  clip-path: var(--cut); border-radius: 0;
+  box-shadow: 0 0 0 1px var(--border);
+}
 
-/* 全局阴影变量降为轻量 */
-:root { --shadow: 0 1px 3px rgba(0,0,0,.18); }
+/* 标签页：切角选中态（容器不裁剪，避免裁掉「更多」下拉） */
+.tabs { border-radius: 0; }
+.tabs button.active { background: var(--primary); color: #021417;
+  box-shadow: 0 0 10px rgba(0,240,255,.4); clip-path: var(--cut-sm); }
+.tabs button { border-radius: 0; }
 
-/* 亮色模式下的轻阴影 */
-html.light { --shadow: 0 1px 3px rgba(0,0,0,.08); }
+/* 输入框聚焦：霓虹边 + 微光 */
+.search:focus, .gsearch input:focus, .stock-input:focus, .subs-input:focus,
+.feynman-input:focus, .note-input:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 1px rgba(0,240,255,.35), 0 0 12px rgba(0,240,255,.15);
+  outline: none;
+}
 
-/* 滚动条：更细更克制 */
-::-webkit-scrollbar { width: 10px; height: 10px; }
-::-webkit-scrollbar-thumb { background: var(--panel3); border-radius: 6px;
+/* 板块图标：霓虹描边 */
+.bh-icon { border-color: rgba(0,240,255,.3); color: var(--primary-2); }
+
+/* 通知条：左侧霓虹竖条 */
+.notice { border-color: var(--border);
+  border-left: 3px solid var(--primary); border-radius: 0; }
+
+/* 徽记与图表颜色统一为霓虹青 */
+.um-omega, .um-omega-lg { color: var(--primary-2); }
+.mi-chart polyline { stroke: var(--primary) !important; }
+.trend-chart polyline { stroke: var(--primary) !important; }
+.stock-chart polyline { stroke: var(--primary) !important; }
+
+/* 全局阴影：赛博微光 */
+:root { --shadow: 0 0 18px rgba(0,240,255,.06); }
+
+/* 滚动条：细 + 终端色 */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: var(--panel3); border-radius: 0;
   border: 2px solid var(--bg); }
-::-webkit-scrollbar-thumb:hover { background: var(--border); }
+::-webkit-scrollbar-thumb:hover { background: var(--primary); }
+
+/* 亮色模式：切角保留，去掉发光（白天不夜光） */
+html.light .btn-primary { box-shadow: none; color: #fff; }
+html.light .btn-send { color: #fff; }
+html.light .tabs button.active { color: #fff; box-shadow: none; }
+html.light .nav-item.active::before { box-shadow: none; }
+html.light .digest-card, html.light .fw-block, html.light .mi-card,
+html.light .quiz-card, html.light .mm-card, html.light .cmp-col,
+html.light .explain-card, html.light .podcast-search-box {
+  box-shadow: 0 0 0 1px var(--border);
+}
