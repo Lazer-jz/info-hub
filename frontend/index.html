@@ -4,15 +4,15 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ONEPIECE</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230b0e14'/%3E%3Ctext x='32' y='46' font-family='Georgia,serif' font-size='44' font-weight='700' fill='%23c9a24b' text-anchor='middle' transform='rotate(180 32 32)'%3E%CE%A9%3C/text%3E%3C/svg%3E" />
-  <script src="https://cdn.jsdelivr.net/npm/vue@3/dist/vue.global.prod.js"></script>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23121418'/%3E%3Ctext x='32' y='46' font-family='Georgia,serif' font-size='44' font-weight='700' fill='%235b6ee1' text-anchor='middle' transform='rotate(180 32 32)'%3E%CE%A9%3C/text%3E%3C/svg%3E" />
+  <script src="/static/vendor/vue.global.prod.js"></script>
   <!-- Lucide：现代图标库中使用量最高（26.6k★），Vue3 官方支持，CDN 零配置 -->
-  <script src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+  <script src="/static/vendor/lucide.min.js"></script>
   <!-- autosize：笔记输入框随内容自动长高（jackmoore/autosize，MIT） -->
-  <script src="https://cdn.jsdelivr.net/npm/autosize@6.0.1/dist/autosize.min.js"></script>
+  <script src="/static/vendor/autosize.min.js"></script>
   <!-- split.js：笔记栏与内容区可拖拽分栏（nathancahill/Split.js，MIT） -->
-  <script src="https://cdn.jsdelivr.net/npm/split.js@1.6.5/dist/split.min.js"></script>
-  <link rel="stylesheet" href="/static/style.css?v=42" />
+  <script src="/static/vendor/split.min.js"></script>
+  <link rel="stylesheet" href="/static/style.css?v=46" />
 </head>
 <body>
   <div id="app" v-cloak>
@@ -25,7 +25,7 @@
           </div>
           <div class="brand-text">
             <div class="brand-title">ONEPIECE</div>
-            <div class="brand-sub">勇气与荣耀 · Courage and Honour</div>
+            <div class="brand-sub">信息 · 分析 · 学习</div>
           </div>
         </div>
 
@@ -95,7 +95,7 @@
                 <span class="um-omega um-omega-lg" aria-hidden="true">Ω</span>
               </span>
               <div>
-                <h1>世界之树 <span class="um-motto">勇气与荣耀</span></h1>
+                <h1>世界之树</h1>
                 <p>从自然起源到科技未来 · 世界的各个组成部分，自下而上生长 · 点击节点进入对应板块</p>
               </div>
             </div>
@@ -161,9 +161,13 @@
             <div class="bh-text">
               <h1>{{ currentBoard.name }}</h1>
               <p>{{ currentBoard.desc }}</p>
-              <p v-if="currentBoard.sources && currentBoard.sources.length" class="bh-sources">
+              <p v-if="currentBoard.sources && currentBoard.sources.length" class="bh-sources" :class="{ expanded: sourcesExpanded }">
                 <span class="bh-src-icon" v-html="icon('rss', 12)"></span>
                 <span class="bh-src-text">{{ currentBoard.sources.join(' · ') }}</span>
+                <button type="button" class="bh-src-toggle" @click="sourcesExpanded = !sourcesExpanded" :title="sourcesExpanded ? '收起信源' : '展开全部信源'">
+                  <span v-html="icon(sourcesExpanded ? 'chevron-up' : 'chevron-down', 12)"></span>
+                  <span>{{ sourcesExpanded ? '收起' : '展开' }}</span>
+                </button>
               </p>
             </div>
           </div>
@@ -282,7 +286,7 @@
             </div>
           </div>
 
-          <div v-if="msg" class="notice" v-html="icon('info', 16) + '<span>' + msg + '</span>'"></div>
+          <div v-if="msg" class="notice"><span v-html="icon('info', 16)"></span><span>{{ msg }}</span></div>
 
           <div v-if="current === 'biography'" class="podcast-search-box">
             <div class="podcast-search-head"><span v-html="icon('search', 15)"></span> 手动搜索 Bilibili 播客（用你自己的关键词，实时搜索）</div>
@@ -1245,6 +1249,6 @@
       </div>
     </div>
   </div>
-  <script src="/static/app.js?v=42"></script>
+  <script src="/static/app.js?v=43"></script>
 </body>
 </html>
